@@ -51,7 +51,8 @@ else
 fi
 
 echo "Building ..."
-"$go" build -o wristbridge .
+# git describe names the build. A tree without a history is a dev build.
+"$go" build -ldflags "-X app/update.Running=$(git describe --tags --dirty 2>/dev/null || echo dev)" -o wristbridge .
 
 echo "Built. Start it, then open the setup link it prints:
   ./wristbridge serve"

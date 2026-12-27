@@ -3,7 +3,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w' -o /app .
+# git describe names the build from the history the context brings. A tree without one is a dev build.
+RUN apk add --no-cache git
+RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w -X app/update.Running=$(git describe --tags --dirty 2>/dev/null || echo dev)" -o /app .
 
 FROM alpine:3
 RUN apk add --no-cache ca-certificates tzdata \
