@@ -6,39 +6,45 @@ Ask your own AI agent about your Huawei Health data: sleep, heart rate, HRV, str
 
 It shows what your watch measured. It is not medical advice.
 
+Wristbridge is a long-running server: it syncs in the background and should stay up. **Docker Compose** is the usual way to run it (`restart: unless-stopped` plus a scheduler). `./install.sh` is for machines without Docker.
+
+## Set up with your AI agent
+
+Paste this into Claude Code, Cursor, Codex, or another coding agent:
+
+```
+Set up Wristbridge from this repo as a long-running background server.
+
+Use Docker Compose by default (`docker compose up -d --build`) so it stays up
+and restarts automatically. Fall back to `./install.sh` plus a background
+service (systemd, launchd, or equivalent) only if Docker is not installed.
+
+Ask me where I want to reach it, then pick the matching encrypted setup:
+- This computer only: APP_URL=http://localhost:8000
+- Cloudflare Tunnel (prefer this if I already have a Cloudflare account):
+  point cloudflared at http://127.0.0.1:8000, set
+  APP_URL=https://<my-subdomain>, open no inbound ports
+- Caddy HTTPS if I have a server and a domain with ports 80/443:
+  COMPOSE_PROFILES=https and DOMAIN=...
+- Tailscale Serve for private tailnet access: tailscale serve --bg 8000
+
+Write .env (chmod 600) with a strong random APP_KEY
+(base64:$(openssl rand -base64 32)), HUAWEI_TZ for my watch, and a matching
+APP_URL. Never publish port 8000 unencrypted on the public internet
+(LISTEN stays 127.0.0.1:8000 unless I am on a trusted LAN).
+
+Start the stack, wait until http://127.0.0.1:8000/up is healthy, and give me
+the one-time setup link from `docker compose logs web | grep setup`.
+I will sign in with Huawei and set the password myself. Never ask for or
+handle my Huawei credentials.
+```
+
 ## You need
 
 - A HUAWEI ID, with cloud sync turned on in the Huawei Health app.
-- One of these: Linux or macOS for your own computer, or a server with [Docker](https://docs.docker.com/engine/install/) and Compose.
+- [Docker](https://docs.docker.com/engine/install/) and Compose. Or Linux or macOS without Docker.
 
-## Run it on your computer
-
-```sh
-git clone https://github.com/bernoussama/wristbridge
-cd wristbridge
-./install.sh
-./wristbridge serve
-```
-
-`install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder. macOS has not been tried.
-
-On its first start, `serve` opens the setup in your browser and also prints its link. See [set up in your browser](#set-up-in-your-browser). Set `BROWSER=none` to only print it. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
-
-On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
-
-To update, run `git pull` and `./install.sh`, then restart `serve`.
-
-## Run it on a server
-
-A server keeps syncing when your computer is off. Pick how you reach it:
-
-| Way | Use it when | Encrypted |
-| --- | --- | --- |
-| [Tailscale](#through-tailscale) | Your devices are on your tailnet. Start here. | Yes |
-| [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
-| [A domain](#on-a-domain) | Web apps must reach it from the internet. | Yes |
-
-On the server:
+## Run it
 
 ```sh
 git clone https://github.com/bernoussama/wristbridge
@@ -46,9 +52,41 @@ cd wristbridge
 echo "APP_KEY=base64:$(openssl rand -base64 32)" > .env
 echo "HUAWEI_TZ=Europe/Paris" >> .env   # your watch's time zone
 chmod 600 .env
+docker compose up -d --build
+docker compose logs web | grep setup
 ```
 
-Then add the lines from one of the three sections below to `.env`. `APP_URL` must be the address you open in your browser: the server refuses requests for any other host name. Start it and get the setup link:
+`APP_KEY` is required. `APP_URL` is `http://localhost:8000` unless you set it. The port is only on this computer (`LISTEN=127.0.0.1:8000`) unless you change `LISTEN`. Open the setup link; see [set up in your browser](#set-up-in-your-browser). It keeps running after you close the terminal, and starts again after a reboot unless you stop it (`docker compose down`).
+
+To update: `git pull && docker compose up -d --build`.
+
+### Without Docker
+
+```sh
+./install.sh
+./wristbridge serve
+```
+
+`install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder. macOS has not been tried.
+
+On its first start, `serve` opens the setup in your browser and also prints its link. Set `BROWSER=none` to only print it. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
+
+On Windows without Docker, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
+
+To update, run `git pull` and `./install.sh`, then restart `serve`.
+
+## Run it on a server
+
+A server keeps syncing when your computer is off. Use the same Compose commands, and pick how you reach it:
+
+| Way | Use it when | Encrypted |
+| --- | --- | --- |
+| [Tailscale](#through-tailscale) | Your devices are on your tailnet. Start here. | Yes |
+| [A Cloudflare Tunnel](#through-a-cloudflare-tunnel) | You have a Cloudflare account. No inbound ports. | Yes |
+| [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
+| [A domain](#on-a-domain) | Web apps must reach it from the internet, and ports 80/443 are open. | Yes |
+
+On the server, clone the repo and write `.env` as in [Run it](#run-it). Then add the lines from one of the sections below. `APP_URL` must be the address you open in your browser: the server refuses requests for any other host name. Start it and get the setup link:
 
 ```sh
 docker compose up -d --build
@@ -72,6 +110,25 @@ tailscale serve --bg 8000
 ```
 
 It prints the address, which should match `APP_URL`. `tailscale serve reset` stops sharing.
+
+### Through a Cloudflare Tunnel
+
+You need a [Cloudflare](https://www.cloudflare.com/) account. Nothing inbound is opened. In `.env`, with the hostname on the tunnel:
+
+```sh
+APP_URL=https://health.example.com
+```
+
+After `docker compose up`, [install cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/), log in, and point a named tunnel at the local port:
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create wristbridge
+cloudflared tunnel route dns wristbridge health.example.com
+cloudflared tunnel --url http://127.0.0.1:8000 run wristbridge
+```
+
+`APP_URL` must match the hostname. `LISTEN` can stay at the default.
 
 ### On a port
 
@@ -107,7 +164,7 @@ The setup link leads you through it:
 
 The home page shows your latest data and which apps can read it. It warns you before the Huawei sign-in ends.
 
-If you forget the password, run `./wristbridge oauth:password`, or on a server `docker compose exec web /app/app oauth:password`.
+If you forget the password, run `docker compose exec web /app/app oauth:password`, or without Docker `./wristbridge oauth:password`.
 
 ## Connect a client
 
