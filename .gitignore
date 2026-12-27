@@ -1,5 +1,6 @@
 .env
 /wristbridge
+/.go/
 /storage/*.sqlite*
 *.log
 .DS_Store
