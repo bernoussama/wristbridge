@@ -9,7 +9,7 @@ It is a reading of what your watch measured, not medical advice.
 ## You need
 
 - A HUAWEI ID whose Health app syncs to the cloud.
-- [Go](https://go.dev/dl/) 1.27 or later.
+- Linux or macOS. `install.sh` downloads [Go](https://go.dev/dl/) if you need it.
 - Chrome or Chromium, to sign in.
 
 Accounts sign in through Huawei's Africa and Middle East region. Accounts from other regions have not been tested. If yours is refused, try another region: `./wristbridge huawei:login --region dre` (or `drru`, `cn`).
@@ -19,18 +19,20 @@ Accounts sign in through Huawei's Africa and Middle East region. Accounts from o
 ```sh
 git clone https://github.com/bernoussama/wristbridge
 cd wristbridge
-go build -o wristbridge .
+./install.sh
 ./wristbridge setup
 ./wristbridge serve
 ```
 
 `setup` opens a browser window on Huawei's own sign-in page, so your password goes only to Huawei. Then it prints the command that connects your agent. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
-On Windows, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
+`install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder.
+
+On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
 
 While `serve` runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off). The first data can take a few minutes.
 
-To update, run `git pull`, build again, run `./wristbridge migrate`, and restart `serve`.
+To update, run `git pull`, then `./install.sh`, run `./wristbridge migrate`, and restart `serve`.
 
 ## Test it
 
