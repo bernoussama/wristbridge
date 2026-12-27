@@ -24,6 +24,8 @@ func Web(route *routing.Router, _ *config.Config) {
 	setup.Post("/password", pages.SetPassword)
 
 	owner := route.Middleware(web.MiddlewareFunc(pages.Owner))
+	owner.Get("/agent", pages.Agent)
+	owner.Get("/connected", pages.Connected)
 	owner.Post("/sync", pages.Sync)
 	owner.Post("/tokens", pages.CreateToken)
 	owner.Post("/tokens/revoke", pages.RevokeToken)

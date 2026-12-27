@@ -214,14 +214,33 @@ type Connection struct {
 	RedirectURI string `db:"redirect_uri"`
 	Scopes      db.JSON[[]string]
 	CreatedAt   time.Time
-	LastUsedAt  time.Time
+	AskedAt     *time.Time `db:"-"` // The newest request, if any.
 }
 
 // Connections lists the apps that still have access.
 func Connections(ctx context.Context) ([]Connection, error) {
-	return db.Select[Connection](ctx, `select g.id, c.name as app, g.redirect_uri, g.scopes, g.created_at, g.last_used_at
+	connections, err := db.Select[Connection](ctx, `select g.id, c.name as app, g.redirect_uri, g.scopes, g.created_at, g.last_used_at
 		from oauth_grants g join oauth_clients c on c.client_id = g.client_id
 		where g.redeemed_at is not null and g.last_used_at > ? order by g.id`, date.Now(ctx).Add(-maxIdle))
+	if err != nil {
+		return nil, err
+	}
+	// Requests are recorded on the access tokens, not on the connection.
+	uses, err := db.Select[struct {
+		GrantID    int64
+		LastUsedAt time.Time
+	}](ctx, `select t.grant_id, p.last_used_at from oauth_tokens t
+		join personal_access_tokens p on p.id = t.access_token_id where p.last_used_at is not null`)
+	for i := range connections {
+		for _, use := range uses {
+			asked := connections[i].AskedAt
+			if use.GrantID == connections[i].ID && (asked == nil || use.LastUsedAt.After(*asked)) {
+				connections[i].AskedAt = &use.LastUsedAt
+			}
+		}
+	}
+
+	return connections, err
 }
 
 // Disconnect ends one connection at once, and says whether it existed.

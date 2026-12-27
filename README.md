@@ -22,7 +22,7 @@ cd wristbridge
 
 `install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder. macOS has not been tried.
 
-On its first start, `serve` prints a setup link. Open it, then [set up in your browser](#set-up-in-your-browser). Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
+On its first start, `serve` opens the setup in your browser and also prints its link. See [set up in your browser](#set-up-in-your-browser). Set `BROWSER=none` to only print it. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
 On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
 
@@ -98,39 +98,26 @@ Caddy gets the certificate.
 
 ## Set up in your browser
 
-The setup link leads you through three steps:
+The setup link leads you through it:
 
-1. **Connect Huawei.** Open Huawei's sign-in page from there, sign in, and copy the address of the page it ends on. Paste it back. If Huawei refuses your account, choose another region.
-2. **Create a password.** At least 12 characters.
-3. **Connect your agent.** Copy the MCP address, or create a token.
+1. **Connect Huawei.** Choose **Sign in with Huawei**, sign in, and copy the address of the page it ends on. Paste it back. If Huawei refuses, the page asks for your region.
+2. **See your data arrive.**
+3. **Create a password.** At least 12 characters.
+4. **Add your app.** Pick Claude Code, Cursor or another. The page says when it has connected.
 
-The same pages show when data last synced, renew the Huawei sign-in, and revoke tokens or disconnect apps.
+The home page shows your latest data and which apps can read it. It warns you before the Huawei sign-in ends.
 
 If you forget the password, run `./wristbridge oauth:password`, or on a server `docker compose exec web /app/app oauth:password`.
 
 ## Connect a client
 
-Your MCP address is your server's address followed by `/mcp`. On your own computer it is `http://localhost:8000/mcp`.
+Choose **Add an app** on your server's page. It gives you the command or button for your app.
 
-**Apps that sign in themselves** need only that address. They open a page where you type your password. This needs `localhost` or HTTPS. In Claude Code:
-
-```sh
-claude mcp add --transport http wristbridge ADDRESS
-```
-
-Then run `/mcp` in Claude Code to sign in.
-
-**Apps that take a token:** create one on your server's page. It works for 90 days.
+To do it by hand: the MCP address is your server's address followed by `/mcp`, such as `http://localhost:8000/mcp`. Apps that sign in themselves need only that, on `localhost` or HTTPS. Others need a token from **Add an app**, which works for 90 days:
 
 ```sh
 claude mcp add --transport http wristbridge ADDRESS --header "Authorization: Bearer TOKEN"
 gemini mcp add --scope user --transport http --header "Authorization: Bearer TOKEN" wristbridge ADDRESS
-```
-
-Cursor, in `~/.cursor/mcp.json`:
-
-```json
-{ "mcpServers": { "wristbridge": { "url": "ADDRESS", "headers": { "Authorization": "Bearer TOKEN" } } } }
 ```
 
 Then ask something like "How did I sleep this week?"
@@ -139,7 +126,7 @@ While the server runs, it syncs about every half hour. When your agent asks a qu
 
 ## Test it
 
-1. After connecting Huawei, wait until the page says `Synced`. The first time can take a few minutes.
+1. After connecting Huawei, wait until the page shows your latest data. The first time can take a few minutes.
 2. Connect your agent and ask "How did I sleep last night?" and "What was my last workout?"
 3. Compare the answers with the Huawei Health app.
 

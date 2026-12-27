@@ -110,8 +110,10 @@ Plain JavaScript without types, imports, network, or console. Limits: 2 seconds,
 		}
 
 		answer := text(result)
-		if note := staleness(status, date.Now(ctx), data.SyncAfter); note != "" {
-			answer.Content = append(answer.Content, &mcp.TextContent{Text: note})
+		for _, note := range []string{staleness(status, date.Now(ctx), data.SyncAfter), ending(status, date.Now(ctx))} {
+			if note != "" {
+				answer.Content = append(answer.Content, &mcp.TextContent{Text: note})
+			}
 		}
 
 		return answer, nil, nil
@@ -149,6 +151,15 @@ func staleness(status health.Status, now time.Time, after time.Duration) string 
 	}
 
 	return ""
+}
+
+// ending warns while there is still time to renew the sign-in without a gap.
+func ending(status health.Status, now time.Time) string {
+	if !status.EndsSoon(now) {
+		return ""
+	}
+
+	return "Note: the Huawei sign-in ends on " + status.ExpiresAt.Format("2 January") + ". Ask the user to sign in to Huawei again on the server's web page."
 }
 
 func text(content string) *mcp.CallToolResult {

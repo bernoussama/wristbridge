@@ -1,4 +1,4 @@
-// Package ui sends the server's web pages, which share one style and run no scripts.
+// Package ui sends the server's web pages, which share one style and one small script.
 package ui
 
 import (
@@ -14,10 +14,17 @@ import (
 //go:embed page.css
 var css string
 
+//go:embed page.js
+var js string
+
+// JS adds the copy buttons and watches for a new app's first request.
+var JS = template.JS(js)
+
 // CSS is the style that every page puts in its <style>.
 var CSS = template.CSS(css)
 
-var policy = "default-src 'none'; style-src 'sha256-" + digest(css) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+var policy = "default-src 'none'; style-src 'sha256-" + digest(css) + "'; script-src 'sha256-" + digest(js) +
+	"'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 func digest(content string) string {
 	sum := sha256.Sum256([]byte(content))
