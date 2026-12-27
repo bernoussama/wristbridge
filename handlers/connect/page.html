@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>{{.Title}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<main>
+<h1>{{.Title}}</h1>
+{{- with .Form}}
+<dl>
+<div><dt>App</dt><dd>{{.App}}</dd></div>
+{{- with .Publisher}}
+<div><dt>Published at</dt><dd>{{.}}</dd></div>
+{{- end}}
+<div><dt>Sends you back to</dt><dd>{{$.Host}}</dd></div>
+<div><dt>Can read</dt><dd>All your synced health data, including workout routes</dd></div>
+</dl>
+{{- if .Local}}
+<p>This goes to a program on the device you're using. Allow it only if you just started it yourself.</p>
+{{- else}}
+<p>Apps choose their own name. Allow it only if you know the address above.</p>
+{{- end}}
+<form method="post">
+{{- if .WantsSync}}
+<label class="check"><input type="checkbox" name="sync" value="yes"{{if .Sync}} checked{{end}}>Also let it fetch new data from Huawei</label>
+{{- end}}
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required autofocus{{if .Error}} aria-invalid="true" aria-describedby="problem"{{end}}>
+{{- with .Error}}
+<p id="problem" role="alert">{{.}}</p>
+{{- end}}
+<div class="actions">
+<button name="decision" value="allow">Allow</button>
+<button name="decision" value="deny" class="plain" formnovalidate>Deny</button>
+</div>
+</form>
+{{- end}}
+{{- with .Message}}
+<p>{{.}}</p>
+{{- end}}
+{{- with .Return}}
+<p><a href="{{.}}">Continue to {{$.Host}}</a></p>
+{{- end}}
+</main>
+</body>
+</html>
