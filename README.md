@@ -92,7 +92,7 @@ A server keeps syncing when your computer is off. Use the same Compose commands,
 | [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
 | [A domain](#on-a-domain) | Web apps must reach it from the internet, and ports 80/443 are open. | Yes |
 
-On the server, clone the repo and write `.env` as in [Run it](#run-it). Then add the lines from one of the sections below. `APP_URL` must be the address you open in your browser. Docker refuses requests for any other host name. Without Docker, `serve` writes `APP_ENV=local` into a new `.env`, and the local environment does not check the host name. A `.env` you wrote yourself keeps the check unless it sets `APP_ENV=local`. Start it and get the setup link:
+On the server, clone the repo and write `.env` as in [Run it](#run-it). Then add the lines from one of the sections below. `APP_URL` must be the address you open in your browser: the server refuses requests for any other host name. Start it and get the setup link:
 
 ```sh
 docker compose up -d --build
@@ -199,7 +199,7 @@ If something is wrong, open an issue with your country, your watch, what you did
 | --- | --- |
 | `search_docs` | Lists the `huawei.*` functions, their fields and units, and which dates have data. |
 | `run_script` | Runs a short JavaScript function over your data and returns the result. |
-| `sync` | Fetches new data now. Only for tokens made with "Let it fetch new data from Huawei" ticked, and for apps you allowed with that box ticked. |
+| `sync` | Fetches new data now. Only for tokens created with `--sync`. |
 
 Scripts can only read. Each runs in a separate process with no environment, for at most 2 seconds and 64 MB.
 
@@ -207,7 +207,6 @@ Scripts can only read. Each runs in a separate process with no environment, for 
 
 - Anyone with the setup link before you set a password, a token, or your password can read all your health data, including where you ran.
 - Huawei's sign-in page is shown through this server, so the password you type reaches Huawei through Wristbridge.
-- While you sign in to Huawei, Huawei's sign-in pages are shown from Wristbridge's own address. Their scripts can do what Wristbridge's own pages can, such as create a token, so this step trusts Huawei's pages as much as Wristbridge's own.
 - The Huawei sign-in is stored encrypted with `APP_KEY`. The health data itself is not encrypted, so protect the machine.
 - The answer your agent sees is sent to the company that runs its model.
 
