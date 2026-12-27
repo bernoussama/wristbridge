@@ -44,6 +44,7 @@ func TestRun(t *testing.T) {
 		"deep recursion":     {code: `async () => { const f = () => f() + 1; return f() }`, fails: "stack"},
 		"module import":      {code: `async () => { await import('/etc/hostname') }`, fails: "hostname"},
 		"output too big":     {code: `async () => 'x'.repeat(50000)`, fails: "limit is 40000"},
+		"too many calls":     {code: `async () => { while (true) await huawei.sleep({}) }`, fails: "limit"},
 		"no way out":         {code: `async () => ['process', 'require', 'fetch', 'std', 'os', '__call'].filter(k => k in globalThis)`, want: `[]`},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -24,6 +24,7 @@ const (
 	scriptTimeout  = 2 * time.Second
 	processTimeout = 5 * time.Second
 	memoryLimit    = 64 << 20
+	maxCalls       = 1000
 	MaxOutput      = 40_000
 )
 
@@ -83,6 +84,7 @@ func Run(ctx context.Context, code string, functions []string, call Call) (strin
 	if err := in.Encode(start{code, functions}); err != nil {
 		return "", err
 	}
+	calls := 0
 	for {
 		var next message
 		if err := out.Decode(&next); err != nil {
@@ -94,6 +96,10 @@ func Run(ctx context.Context, code string, functions []string, call Call) (strin
 		}
 		if next.Call == "" {
 			return finish(next)
+		}
+		calls++
+		if calls > maxCalls {
+			return "", fmt.Errorf("the script called huawei functions %d times and the limit is %d; ask for more in each call, such as a wider range of days", calls, maxCalls)
 		}
 		if err := in.Encode(answer(call, next)); err != nil {
 			return "", err

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,6 +25,8 @@ const maxQuery = 8 << 10
 
 // Wrong passwords are counted per visitor, so nobody can shut the owner out from
 // one place. The limit for everyone together only slows down a whole botnet.
+// The per-visitor limit is a token bucket: a visitor gets five tries at once,
+// then one more every three minutes.
 var (
 	perVisitor = rate.Per(5, 15*time.Minute)
 	together   = rate.PerHour(300)
@@ -38,6 +41,7 @@ func CheckPassword(r *web.Request, owner models.User, password string) (problem 
 		_, err = rate.Attempt(r, "oauth-password", together)
 	}
 	if blocked, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+		slog.WarnContext(r, "owner sign-in paused after too many wrong passwords", "ip", r.IP())
 		minutes := int(blocked.RetryAfter/time.Minute) + 1
 
 		return fmt.Sprintf("Too many tries. Wait %d min, then try again.", minutes), http.StatusTooManyRequests, nil
@@ -47,6 +51,8 @@ func CheckPassword(r *web.Request, owner models.User, password string) (problem 
 	}
 	// Passwords are trimmed when they are set.
 	if !hash.Check(strings.TrimSpace(password), owner.Password) {
+		slog.WarnContext(r, "wrong owner password", "ip", r.IP())
+
 		return "Wrong password.", http.StatusUnprocessableEntity, nil
 	}
 
