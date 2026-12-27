@@ -3,7 +3,8 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-# git describe names the build from the history the context brings. A tree without one is a dev build.
+# git describe names the build from the history the context brings. A tree whose .git is
+# not a directory, such as a downloaded zip or a git worktree, builds as a dev build.
 RUN apk add --no-cache git
 RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w -X app/update.Running=$(git describe --tags --dirty 2>/dev/null || echo dev)" -o /app .
 
