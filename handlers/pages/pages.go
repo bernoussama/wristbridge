@@ -128,8 +128,16 @@ func AnnounceSetup(ctx context.Context) error {
 // OwnerOrSetup lets in the signed-in owner, or the holder of the setup link
 // while there is no password.
 func OwnerOrSetup(r *web.Request, next web.Next) *web.Response {
+	if res := refuseOwnerOrSetup(r); res != nil {
+		return res
+	}
+
+	return next(r)
+}
+
+func refuseOwnerOrSetup(r *web.Request) *web.Response {
 	if auth.Check(r) {
-		return next(r)
+		return nil
 	}
 	owner, err := models.OwnerWithPassword(r)
 	if err != nil {
@@ -143,7 +151,7 @@ func OwnerOrSetup(r *web.Request, next web.Next) *web.Response {
 			Message: "Open the setup link that the server printed when it started."})
 	}
 
-	return next(r)
+	return nil
 }
 
 // Owner lets in only the signed-in owner.
@@ -220,10 +228,20 @@ func Logout(r *web.Request) *web.Response {
 func Huawei(r *web.Request) *web.Response { return huaweiPage(r, http.StatusOK, "") }
 
 func huaweiPage(r *web.Request, status int, problem string) *web.Response {
+	if problem == "" {
+		problem, _ = r.Session().Get(problemKey).(string)
+	}
+	region := r.URL.Query().Get("region")
+	if region == "" {
+		region = r.Session().ValueOr(regionKey, "")
+	}
 	v := view{Title: "Connect Huawei", Problem: problem, SetupNow: !auth.Check(r),
 		Again:     problem != "" || r.URL.Query().Has("again"),
 		AskRegion: problem != "",
-		SignInURL: huawei.AuthorizeURL(huawei.NewState()), Regions: regions, Region: r.FormValue("region")}
+		SignInURL: "/huawei/sign-in", Regions: regions, Region: region}
+	if v.AskRegion && v.Region != "" {
+		v.SignInURL += "?region=" + url.QueryEscape(v.Region)
+	}
 	if err := fillHuawei(r, &v); err != nil {
 		return web.Fail(err)
 	}
@@ -288,35 +306,6 @@ func fillHuawei(r *web.Request, v *view) error {
 	}
 
 	return nil
-}
-
-// Connect takes what was pasted after signing in, links the account and starts a sync.
-func Connect(r *web.Request) *web.Response {
-	refused := func(problem string) *web.Response { return huaweiPage(r, http.StatusUnprocessableEntity, problem) }
-	region := huawei.Region(r.FormValue("region"))
-	if region.Check() != nil {
-		return refused("Choose a region from the list.")
-	}
-	code, err := huawei.CodeFrom(r.FormValue("address"))
-	if err != nil {
-		return refused("There is no sign-in code in that. Copy the whole address the sign-in ended on.")
-	}
-	tokens, err := huawei.ExchangeCode(r, code, region, services.From(r).Health.Transport)
-	if err != nil {
-		slog.WarnContext(r, "huawei sign-in refused", "error", err)
-
-		return refused("Huawei didn't accept that. A sign-in works once and only for a few minutes, so open Huawei's page and sign in again. If it keeps failing, try another region.")
-	}
-	since := date.Now(r).Unix()
-	err = health.LinkAccount(r, tokens)
-	if errors.Is(err, health.ErrBusy) {
-		return refused("A sync is still running. Wait a minute, then sign in again.")
-	}
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return syncAndShow(r, since)
 }
 
 // Sync fetches new data now.

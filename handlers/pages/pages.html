@@ -63,28 +63,19 @@
 {{- end}}
 
 {{define "signin"}}
-<a class="button primary" href="{{.SignInURL}}" target="_blank" rel="noreferrer">Sign in with Huawei</a>
-<p>You'll end on a blank page, or one that doesn't load. Copy its address and paste it here.</p>
-<form method="post" action="/huawei">
-{{template "csrf" .}}
-<label for="address">Address of that page</label>
-<textarea id="address" name="address" required spellcheck="false" autocomplete="off"></textarea>
 {{- if .AskRegion}}
+<form method="get" action="/huawei/sign-in">
 <label for="region">Region of your HUAWEI ID</label>
 <select id="region" name="region">
 {{- range .Regions}}
 <option value="{{.Value}}"{{if eq .Value $.Region}} selected{{end}}>{{.Label}}</option>
 {{- end}}
 </select>
-{{- else}}
-<input type="hidden" name="region" value="{{.Region}}">
-{{- end}}
-<button class="plain">Connect</button>
+<button>Sign in with Huawei</button>
 </form>
-<details>
-<summary>No address to copy?</summary>
-<p>Before signing in, press F12 and open the Console. Afterwards, copy the line that mentions <code>hms://</code> and paste that.</p>
-</details>
+{{- else}}
+<a class="button primary" href="{{.SignInURL}}">Sign in with Huawei</a>
+{{- end}}
 {{- end}}
 
 {{define "huawei"}}{{template "top" .}}
