@@ -20,7 +20,7 @@ import (
 
 var (
 	ErrBusy      = errors.New("another sync is already running; try again in a minute")
-	ErrNotLinked = errors.New("no Huawei account is linked; run huawei:login first")
+	ErrNotLinked = errors.New("no Huawei account is linked; connect one on the server's web page")
 )
 
 type Service struct {
@@ -151,4 +151,37 @@ func (s Service) Sync(ctx context.Context, options SyncOptions) (Run, error) {
 
 func timestamp(ctx context.Context) string {
 	return date.Now(ctx).UTC().Format(time.RFC3339)
+}
+
+// LastRun is the newest sync, for the web page.
+type LastRun struct {
+	Running   bool
+	StartedAt time.Time
+	Status    string
+	Problem   string
+}
+
+// LastRun returns nil before the first sync.
+func (s Service) LastRun(ctx context.Context) (*LastRun, error) {
+	rows, err := db.Select[struct {
+		StartedAt string  `db:"started_at"`
+		Finished  *string `db:"finished_at"`
+		Status    string
+		Error     *string
+	}](ctx, "select started_at, finished_at, status, error from sync_runs order by id desc limit 1")
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	started, err := time.Parse(time.RFC3339, rows[0].StartedAt)
+	if err != nil {
+		return nil, err
+	}
+	// A run that was killed never finishes; it counts as running only while it holds the lock.
+	run := &LastRun{StartedAt: started, Status: rows[0].Status,
+		Running: rows[0].Finished == nil && date.Now(ctx).Sub(started) < 15*time.Minute}
+	if rows[0].Error != nil {
+		run.Problem = *rows[0].Error
+	}
+
+	return run, nil
 }

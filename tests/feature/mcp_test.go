@@ -147,7 +147,7 @@ func TestMCPSaysWhenThereCanBeNoData(t *testing.T) {
 	agent := withToken(t, tests.New(t), "health:read")
 
 	result := rpc(t, agent, "tools/call", map[string]any{"name": "run_script", "arguments": map[string]any{"code": `async () => huawei.healthStat()`}}).Result
-	if !result.IsError || !strings.Contains(result.Content[0].Text, "huawei:login") {
+	if !result.IsError || !strings.Contains(result.Content[0].Text, "web page") {
 		t.Errorf("run_script returned %+v", result)
 	}
 	docs := rpc(t, agent, "tools/call", map[string]any{"name": "search_docs", "arguments": map[string]any{"query": ""}}).Result

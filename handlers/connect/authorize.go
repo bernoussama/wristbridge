@@ -1,10 +1,7 @@
 package connect
 
 import (
-	"bytes"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -20,6 +17,7 @@ import (
 	"app/models"
 	"app/oauth"
 	"app/services"
+	"app/ui"
 )
 
 const maxQuery = 8 << 10
@@ -30,6 +28,30 @@ var (
 	perVisitor = rate.Per(5, 15*time.Minute)
 	together   = rate.PerHour(300)
 )
+
+// CheckPassword says what is wrong with an attempt to sign in as the owner, and
+// with which status. An empty problem means the password is right.
+func CheckPassword(r *web.Request, owner models.User, password string) (problem string, status int, err error) {
+	visitor := "oauth-password:" + r.IPNetwork()
+	_, err = rate.Attempt(r, visitor, perVisitor)
+	if err == nil {
+		_, err = rate.Attempt(r, "oauth-password", together)
+	}
+	if blocked, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+		minutes := int(blocked.RetryAfter/time.Minute) + 1
+
+		return fmt.Sprintf("Too many tries. Wait %d min, then try again.", minutes), http.StatusTooManyRequests, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	// Passwords are trimmed when they are set.
+	if !hash.Check(strings.TrimSpace(password), owner.Password) {
+		return "Wrong password.", http.StatusUnprocessableEntity, nil
+	}
+
+	return "", 0, rate.Clear(r, visitor)
+}
 
 // request is an authorization request whose app and redirect URI are known to match.
 type request struct {
@@ -125,25 +147,12 @@ func Store(r *web.Request) *web.Response {
 		return closed()
 	}
 	sync := asked.wantsSync && r.PostForm.Get("sync") == "yes"
-	visitor := "oauth-password:" + r.IPNetwork()
-	_, err = rate.Attempt(r, visitor, perVisitor)
-	if err == nil {
-		_, err = rate.Attempt(r, "oauth-password", together)
-	}
-	if blocked, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-		minutes := int(blocked.RetryAfter/time.Minute) + 1
-
-		return asked.form(http.StatusTooManyRequests, fmt.Sprintf("Too many tries. Wait %d min, then try again.", minutes), sync)
-	}
+	problem, status, err := CheckPassword(r, *owner, r.PostForm.Get("password"))
 	if err != nil {
 		return web.Fail(err)
 	}
-	// The console trims the password when it is set.
-	if !hash.Check(strings.TrimSpace(r.PostForm.Get("password")), owner.Password) {
-		return asked.form(http.StatusUnprocessableEntity, "Wrong password.", sync)
-	}
-	if err := rate.Clear(r, visitor); err != nil {
-		return web.Fail(err)
+	if problem != "" {
+		return asked.form(status, problem, sync)
 	}
 
 	code, err := oauth.Approve(r, *owner, oauth.Approval{
@@ -169,19 +178,7 @@ func fromThisPage(r *web.Request) bool {
 //go:embed page.html
 var pageHTML string
 
-//go:embed page.css
-var pageCSS string
-
-var (
-	page = template.Must(template.New("page").Parse(pageHTML))
-	csp  = "default-src 'none'; style-src 'sha256-" + digest(pageCSS) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-)
-
-func digest(content string) string {
-	sum := sha256.Sum256([]byte(content))
-
-	return base64.StdEncoding.EncodeToString(sum[:])
-}
+var page = template.Must(template.New("page").Parse(pageHTML))
 
 type view struct {
 	CSS     template.CSS
@@ -231,7 +228,7 @@ func (q request) sendBack(r *web.Request, answer url.Values) *web.Response {
 }
 
 func closed() *web.Response {
-	return refuse(http.StatusServiceUnavailable, "No password is set yet. Run oauth:password on the server, then start again from the app.")
+	return refuse(http.StatusServiceUnavailable, "This server isn't set up yet. Finish its setup in your browser, then start again from the app.")
 }
 
 func refuse(status int, message string) *web.Response {
@@ -239,16 +236,7 @@ func refuse(status int, message string) *web.Response {
 }
 
 func render(status int, v view) *web.Response {
-	v.CSS = template.CSS(pageCSS)
-	var out bytes.Buffer
-	if err := page.Execute(&out, v); err != nil {
-		return web.Fail(err)
-	}
+	v.CSS = ui.CSS
 
-	return web.HTML(out.String()).WithStatus(status).
-		WithHeader("Content-Security-Policy", csp).
-		WithHeader("X-Frame-Options", "DENY").
-		// Without no-transform, Cloudflare may rewrite the page.
-		WithHeader("Cache-Control", "no-store, no-transform").
-		WithHeader("Referrer-Policy", "same-origin")
+	return ui.Render(status, page, "page", v)
 }
