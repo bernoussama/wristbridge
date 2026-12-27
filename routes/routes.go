@@ -11,9 +11,13 @@ import (
 
 	"app/handlers/connect"
 	"app/mcpserver"
+	"app/ui"
 )
 
 func Bare(route *routing.Router, cfg *config.Config) {
+	route.Get("/favicon.svg", ui.FaviconSVG)
+	route.Get("/favicon.ico", ui.FaviconICO)
+
 	// The throttle runs first, so guesses at a token count too.
 	route.Handle("/mcp", mcpserver.Handler()).
 		Middleware(middleware.ThrottlePerMinute(120), web.MiddlewareFunc(connect.Challenge), auth.Authenticate{}, auth.RequireScopes(mcpserver.ScopeRead)).

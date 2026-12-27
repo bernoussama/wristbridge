@@ -1,12 +1,18 @@
-# Wristbridge
+# <img src="docs/logo.svg" width="36" height="36" alt=""> Wristbridge
 
-Ask your own AI agent about your Huawei Health data: sleep, heart rate, HRV, stress, blood oxygen, steps, workouts and weight. Wristbridge copies the data into a SQLite file that you keep, and serves it over MCP.
+Ask your own AI agent about your Huawei Health data. Wristbridge keeps a local copy and serves it over MCP.
+
+![Watch to Wristbridge on your computer to asking your AI and getting the answer](docs/images/wristbridge-demo.gif)
 
 **Unofficial.** This project is not made or approved by Huawei. It talks to Huawei's cloud the way the Huawei Health app does, which Huawei does not document or promise to keep working. It could stop working at any time, and using it may be against Huawei's terms. Use it at your own risk, with your own account only.
 
 It shows what your watch measured. It is not medical advice.
 
 Wristbridge is a long-running server: it syncs in the background and should stay up. **Docker Compose** is the usual way to run it (`restart: unless-stopped` plus a scheduler). `./install.sh` is for machines without Docker.
+
+![How Wristbridge works: Huawei watch, Wristbridge on your machine, any AI agent](docs/images/how-it-works-flow.png)
+
+![Private by design: raw health history stays local; only the answer leaves](docs/images/how-it-works-sandbox.png)
 
 ## Set up with your AI agent
 
@@ -177,8 +183,6 @@ claude mcp add --transport http wristbridge ADDRESS --header "Authorization: Bea
 gemini mcp add --scope user --transport http --header "Authorization: Bearer TOKEN" wristbridge ADDRESS
 ```
 
-Then ask something like "How did I sleep this week?"
-
 While the server runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off).
 
 ## Test it
@@ -194,7 +198,7 @@ If something is wrong, open an issue with your country, your watch, what you did
 | Tool | What it does |
 | --- | --- |
 | `search_docs` | Lists the `huawei.*` functions, their fields and units, and which dates have data. |
-| `run_script` | Runs a short JavaScript function over your data and returns the result, so raw samples stay out of the agent's context. |
+| `run_script` | Runs a short JavaScript function over your data and returns the result. |
 | `sync` | Fetches new data now. Only for tokens created with `--sync`. |
 
 Scripts can only read. Each runs in a separate process with no environment, for at most 2 seconds and 64 MB.
@@ -204,7 +208,7 @@ Scripts can only read. Each runs in a separate process with no environment, for 
 - Anyone with the setup link before you set a password, a token, or your password can read all your health data, including where you ran.
 - Huawei's sign-in page is shown through this server, so the password you type reaches Huawei through Wristbridge.
 - The Huawei sign-in is stored encrypted with `APP_KEY`. The health data itself is not encrypted, so protect the machine.
-- What your agent reads is sent to the company that runs its model.
+- The answer your agent sees is sent to the company that runs its model.
 
 ## When your sign-in expires
 

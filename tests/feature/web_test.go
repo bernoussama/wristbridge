@@ -118,3 +118,32 @@ func TestTheHomePageWarnsBeforeTheHuaweiSignInEnds(t *testing.T) {
 
 	client.Get("/").AssertOK().AssertSee("The Huawei sign-in ends on")
 }
+
+func TestTheFaviconIsServedAndLinkedOnEveryPage(t *testing.T) {
+	client := tests.New(t)
+
+	svg := client.Get("/favicon.svg").AssertOK()
+	svg.AssertHeaderContains("Content-Type", "image/svg+xml")
+	svg.AssertSee("#f97316")
+	svg.AssertSee(`d="M11 19h4l3-5 3 8 2-3h3"`)
+	svg.AssertSee("prefers-color-scheme: dark")
+
+	ico := client.Get("/favicon.ico").AssertOK()
+	ico.AssertHeaderContains("Content-Type", "image/x-icon")
+	if !strings.HasPrefix(ico.Body, "\x00\x00\x01\x00") {
+		t.Fatal("favicon.ico is not an ICO file")
+	}
+
+	login := client.Get("/login").AssertOK()
+	login.AssertSee(`href="/favicon.svg"`)
+	login.AssertSee(`href="/favicon.ico"`)
+	login.AssertSee(`class="logo"`)
+	login.AssertSee(`d="M11 19h4l3-5 3 8 2-3h3"`)
+	if !strings.Contains(login.Header.Get("Content-Security-Policy"), "img-src 'self'") {
+		t.Fatal("the page CSP would block the favicon")
+	}
+
+	oauth := client.Get("/oauth/authorize").AssertStatus(http.StatusBadRequest)
+	oauth.AssertSee(`href="/favicon.svg"`)
+	oauth.AssertSee(`class="logo"`)
+}
