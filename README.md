@@ -14,23 +14,37 @@ It is a reading of what your watch measured, not medical advice.
 
 Accounts sign in through Huawei's Africa and Middle East region. Accounts from other regions have not been tested. If yours is refused, try another region: `./wristbridge huawei:login --region dre` (or `drru`, `cn`).
 
-## On your computer
+## Run it on your computer
 
 ```sh
+git clone https://github.com/bernoussama/wristbridge
+cd wristbridge
 go build -o wristbridge .
 ./wristbridge setup
 ./wristbridge serve
 ```
 
-On Windows, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
-
 `setup` opens a browser window on Huawei's own sign-in page, so your password goes only to Huawei. Then it prints the command that connects your agent. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
-While `serve` runs, it syncs about every half hour. The first data can take a few minutes.
+On Windows, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
+
+While `serve` runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off). The first data can take a few minutes.
+
+To update, run `git pull`, build again, run `./wristbridge migrate`, and restart `serve`.
+
+## Test it
+
+After `setup`, with `serve` running:
+
+1. Wait for `synced from Huawei` in the `serve` output. `status=ok` is a full sync. With `partial` or `failed`, the `_warnings` fields say what went wrong.
+2. Connect your agent (below) and ask "How did I sleep last night?" and "What was my last workout?"
+3. Compare the answers with the Huawei Health app.
+
+If something is wrong, report your country, your watch, the command you ran and its output. Remove tokens (`hh_...`) and health values first. Never send `.env` or `storage/`.
 
 ## Connect a client
 
-`setup` creates a token. `./wristbridge mcp:token NAME` creates another, and `--sync` lets it fetch new data. Tokens last 90 days (`--days`). `./wristbridge mcp:revoke NAME` ends every token with that name; `setup` names its token `setup`.
+On your computer, `setup` creates a token. `./wristbridge mcp:token NAME` creates another, and `--sync` lets it fetch new data. Tokens last 90 days (`--days`). `./wristbridge mcp:revoke NAME` ends every token with that name; `setup` names its token `setup`.
 
 Claude Code:
 
@@ -54,26 +68,91 @@ Then ask something like "How did I sleep this week?"
 
 ## On a server
 
-Do this to reach your data from your phone or from web apps. You need a server with Docker and a domain name that points at it, with ports 80 and 443 open.
+A server keeps syncing when your computer is off. It needs [Docker](https://docs.docker.com/engine/install/) with Compose. Pick how you reach it:
 
-1. On the server, clone this repository and write `.env` with `DOMAIN`, `APP_KEY` and `HUAWEI_TZ` (see the top of [compose.yaml](compose.yaml)).
-2. Start it:
+| Way | Use it when | Encrypted |
+| --- | --- | --- |
+| [Tailscale](#through-tailscale) | Your devices are on your tailnet. Start here. | Yes |
+| [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
+| [A domain](#on-a-domain) | Web apps must reach it from the internet. | Yes |
 
-   ```sh
-   docker compose up -d --build
-   ```
+### Start it
 
-3. Sign in from your own computer, which has the browser:
+On the server:
 
-   ```sh
-   ./wristbridge huawei:login --print | ssh you@server 'cd wristbridge && docker compose exec -T web /app/app huawei:import -'
-   ```
+```sh
+git clone https://github.com/bernoussama/wristbridge
+cd wristbridge
+echo "APP_KEY=base64:$(openssl rand -base64 32)" > .env
+echo "HUAWEI_TZ=Europe/Paris" >> .env   # your watch's time zone
+chmod 600 .env
+```
 
-   The line that passes through this pipe gives access to your account. Don't save it or paste it anywhere.
+Add the lines for your way, below, to `.env`. `APP_URL` must be the address your clients use: the server refuses requests for any other host name. Then:
 
-4. Connect a client, one of two ways:
-   - **With a token:** `docker compose exec web /app/app mcp:token laptop`, then use the commands above with `https://your-domain/mcp`.
-   - **With only the address**, for apps that sign in themselves: set a password with `docker compose exec web /app/app oauth:password`, add `https://your-domain/mcp` in the app, and type the password on the page it opens. `oauth:apps` lists and disconnects apps.
+```sh
+docker compose up -d --build
+```
+
+### Through Tailscale
+
+The server needs [Tailscale](https://tailscale.com/download), with [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) turned on for your tailnet. In `.env`, with your machine's name:
+
+```sh
+APP_URL=https://your-server.your-tailnet.ts.net
+```
+
+After `docker compose up`, share the port with your tailnet:
+
+```sh
+tailscale serve --bg 8000
+```
+
+It prints the address, which should match `APP_URL`. `tailscale serve reset` stops sharing.
+
+You can do the same from your own computer without Docker: set `APP_URL` in `.env`, run `./wristbridge serve`, then `tailscale serve --bg 8000`.
+
+### On a port
+
+In `.env`, with the server's address on your network:
+
+```sh
+APP_URL=http://192.168.1.10:8000
+LISTEN=0.0.0.0:8000
+```
+
+Tokens and health data cross the network unencrypted, so don't open this port to the internet. Docker's published ports skip most firewall rules such as `ufw`. To listen on one network only, put its address in `LISTEN`, such as `192.168.1.10:8000`.
+
+### On a domain
+
+You need a domain name that points at the server, with ports 80 and 443 open. In `.env`:
+
+```sh
+APP_URL=https://health.example.com
+DOMAIN=health.example.com
+COMPOSE_PROFILES=https
+```
+
+Caddy gets the certificate.
+
+### Sign in
+
+The server has no browser, so sign in on your own computer and pipe the result across. This needs the build from [Run it on your computer](#run-it-on-your-computer), but not `setup`:
+
+```sh
+./wristbridge huawei:login --print | ssh you@server 'cd wristbridge && docker compose exec -T web /app/app huawei:import -'
+```
+
+The line that passes through this pipe gives access to your account. Don't save it or paste it anywhere.
+
+### Connect to it
+
+Use your `APP_URL` followed by `/mcp`, in one of two ways:
+
+- **With a token:** run `docker compose exec web /app/app mcp:token laptop` on the server, then use the commands under [Connect a client](#connect-a-client) with your address.
+- **With only the address,** for apps that sign in themselves (needs HTTPS): run `docker compose exec web /app/app oauth:password`, add the address in the app, and type the password on the page it opens. `oauth:apps` lists and disconnects apps.
+
+To update the server: `git pull && docker compose up -d --build`.
 
 ## What the agent gets
 
@@ -97,8 +176,10 @@ Huawei ends a sign-in after about six months. Run `huawei:login` again.
 
 ## Develop
 
+The tests use made-up data and no Huawei account.
+
 ```sh
-cp .env.example .env
+cp .env.example .env   # only in a fresh clone, before setup
 go test ./...
 ```
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/cache"
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
@@ -26,6 +27,8 @@ type Service struct {
 	Zone         *time.Location
 	Transport    http.RoundTripper
 	RequestDelay time.Duration
+	// SyncAfter is how old data may be before a question fetches it again. 0 never does.
+	SyncAfter time.Duration
 }
 
 // SaveTokens stores the account encrypted with the application key.
@@ -104,6 +107,25 @@ func (s Service) SyncIfDue(ctx context.Context, every time.Duration) error {
 	slog.InfoContext(ctx, "synced from Huawei", summary...)
 
 	return err
+}
+
+// Freshen syncs before a question when no run is newer than SyncAfter. A sync
+// that takes longer than wait carries on after Freshen returns.
+func (s Service) Freshen(ctx context.Context, wait time.Duration) {
+	if s.SyncAfter <= 0 {
+		return
+	}
+	done := make(chan struct{})
+	laravel.Background(ctx, func(ctx context.Context) error {
+		defer close(done)
+
+		return s.SyncIfDue(ctx, s.SyncAfter)
+	})
+	select {
+	case <-done:
+	case <-time.After(wait):
+	case <-ctx.Done():
+	}
 }
 
 // Sync copies new data from Huawei. Only one sync runs at a time, across

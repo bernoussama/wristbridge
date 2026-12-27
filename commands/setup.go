@@ -48,6 +48,8 @@ CACHE_STORE=database
 SESSION_DRIVER=memory
 # The time zone of the watch, which decides where a day starts.
 HUAWEI_TZ=%s
+# A question fetches new data first when the last sync is older than this. 0 turns that off.
+HUAWEI_SYNC_AFTER=5m
 `, base64.StdEncoding.EncodeToString(key), localZone())
 
 	return errors.Join(err, file.Close())

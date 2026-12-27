@@ -305,3 +305,20 @@ func TestAnInterruptedSyncRunsAgain(t *testing.T) {
 		t.Errorf("%d syncs finished after the interrupted one; want 1", runs)
 	}
 }
+
+func TestAQuestionSyncsOldDataFirst(t *testing.T) {
+	client := syncedBefore(t, &history{now: time.Now()}) // Last synced an hour ago.
+	service := &services.From(client.Context()).Health
+	agent := withToken(t, client, "health:read")
+	asked := func(after time.Duration) int {
+		service.SyncAfter = after
+		before := count(t, client, "sync_runs")
+		rpc(t, agent, "tools/call", map[string]any{"name": "run_script", "arguments": map[string]any{"code": "async () => 1"}})
+
+		return count(t, client, "sync_runs") - before
+	}
+
+	equal(t, "syncs when an hour is fresh enough", asked(2*time.Hour), 0)
+	equal(t, "syncs when an hour is old", asked(5*time.Minute), 1)
+	equal(t, "syncs right after one", asked(5*time.Minute), 0)
+}

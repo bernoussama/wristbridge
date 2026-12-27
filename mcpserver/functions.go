@@ -188,7 +188,7 @@ func docs(query string, status health.Status, coverage []health.Coverage, now ti
 	default:
 		fmt.Fprintf(&out, "Last sync from Huawei: %s.\n", status.SyncedAt.In(now.Location()).Format("2006-01-02 15:04"))
 	}
-	if note := staleness(status, now); note != "" {
+	if note := staleness(status, now, 0); note != "" {
 		fmt.Fprintln(&out, note)
 	}
 	found := matching(query)
