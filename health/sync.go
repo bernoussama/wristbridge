@@ -18,7 +18,7 @@ const (
 )
 
 type SyncOptions struct {
-	Days int  // How many days of summaries to fetch. 0 picks enough to cover the time since the last sync.
+	Days int  // How many days of summaries to fetch. 0 continues from the last sync of each kind.
 	Full bool // Fetch the series of those days again instead of only what is new.
 }
 
@@ -31,7 +31,7 @@ type DomainResult struct {
 
 type Run struct {
 	Status  string         `json:"status"`
-	Days    int            `json:"days"`
+	Days    int            `json:"days"` // A kind that is catching up after failures goes back further.
 	Domains []DomainResult `json:"domains"`
 }
 
@@ -45,7 +45,19 @@ type syncer struct {
 	zone     *time.Location
 	from, to time.Time
 	full     bool
+	manual   bool      // The caller chose from.
+	now      time.Time // When this sync started.
+	unsynced time.Time // Where a kind of summary without a cursor starts.
 }
+
+// The cursors of the summaries that are fetched by day. Each holds the time of
+// the last sync that left no gap before it, in epoch milliseconds.
+const (
+	dailyActivity    = "daily_activity"
+	dailyHealth      = "daily_health"
+	bodyMeasurements = "body_measurements"
+	detectedWorkouts = "detected_workouts"
+)
 
 const (
 	pastWorkouts = "past_workouts"
@@ -62,17 +74,26 @@ func syncAll(ctx context.Context, client *huawei.Client, zone *time.Location, op
 		return Run{}, err
 	}
 	days, full := options.Days, options.Full || len(last) == 0
-	if days == 0 {
-		days = firstSyncDays
-		if !full {
-			lastAt, err := time.Parse(time.RFC3339, last[0])
-			if err != nil {
-				return Run{}, err
-			}
-			days = overlapDays + int(now.Sub(lastAt).Hours()/24)
+	unsynced := now.Add(-(firstSyncDays - overlapDays) * 24 * time.Hour)
+	if len(last) > 0 {
+		lastAt, err := time.Parse(time.RFC3339, last[0])
+		if err != nil {
+			return Run{}, err
+		}
+		if lastAt.Before(unsynced) {
+			unsynced = lastAt
+		}
+		if days == 0 && !full {
+			days = daysSince(now, lastAt)
 		}
 	}
-	s := syncer{client: client, zone: zone, from: today.AddDate(0, 0, 1-days), to: today, full: full}
+	if days == 0 {
+		days = firstSyncDays
+	}
+	s := syncer{
+		client: client, zone: zone, from: today.AddDate(0, 0, 1-days), to: today, full: full,
+		manual: options.Days > 0, now: now, unsynced: unsynced,
+	}
 	run := Run{Days: days, Domains: []DomainResult{}}
 	history, err := s.unfinishedHistory(ctx)
 	if err != nil {
@@ -91,10 +112,10 @@ func syncAll(ctx context.Context, client *huawei.Client, zone *time.Location, op
 
 	domains := []domain{
 		{"devices", s.devices},
-		{"daily_activity", s.dailyActivity},
-		{"daily_health", s.dailyHealth},
+		{dailyActivity, s.dailyActivity},
+		{dailyHealth, s.dailyHealth},
 		{"workouts", s.workouts},
-		{"body_measurements", s.body},
+		{bodyMeasurements, s.body},
 		{"series", s.series},
 	}
 	for _, domain := range append(domains, history...) {
@@ -117,6 +138,9 @@ func syncAll(ctx context.Context, client *huawei.Client, zone *time.Location, op
 
 	return run, errors.Join(err, saveErr)
 }
+
+// daysSince is how many days of summaries cover the time since at.
+func daysSince(now, at time.Time) int { return overlapDays + int(now.Sub(at).Hours()/24) }
 
 // runDomain turns a failed Huawei request into a result, so one broken endpoint
 // doesn't stop the rest. Any other error ends the sync.
@@ -165,6 +189,33 @@ func (s syncer) firstVersion() int64 {
 	return s.from.UnixMilli() - (24 * time.Hour).Milliseconds()
 }
 
+// catchUp fetches one kind of summary from where it last got to. Its cursor moves
+// only when fetch succeeds and leaves no gap, so the next sync covers what a
+// failure or a short manual sync left out.
+func (s syncer) catchUp(ctx context.Context, kind string, fetch func(from time.Time) error) error {
+	synced, known, err := cursor(ctx, kind)
+	if err != nil {
+		return err
+	}
+	if !known {
+		// Save it first, or a kind that keeps failing would start later each time.
+		synced = s.unsynced.UnixMilli()
+		if err := setCursor(ctx, kind, synced, nil); err != nil {
+			return err
+		}
+	}
+	due := s.to.AddDate(0, 0, 1-daysSince(s.now, time.UnixMilli(synced)))
+	from := due
+	if s.manual || s.full && s.from.Before(due) {
+		from = s.from
+	}
+	if err := fetch(from); err != nil || from.After(due) {
+		return err
+	}
+
+	return setCursor(ctx, kind, s.now.UnixMilli(), nil)
+}
+
 func (s syncer) devices(ctx context.Context) (int, []string, error) {
 	payload, err := s.client.BindDevices(ctx)
 	if err != nil {
@@ -176,22 +227,26 @@ func (s syncer) devices(ctx context.Context) (int, []string, error) {
 }
 
 func (s syncer) dailyActivity(ctx context.Context) (total int, _ []string, err error) {
-	err = s.client.SportsStat(ctx, s.from, s.to, func(payload huawei.Record) error {
-		days := huawei.ParseDailyActivity(payload, s.zone)
-		total += len(days)
+	err = s.catchUp(ctx, dailyActivity, func(from time.Time) error {
+		return s.client.SportsStat(ctx, from, s.to, func(payload huawei.Record) error {
+			days := huawei.ParseDailyActivity(payload, s.zone)
+			total += len(days)
 
-		return saveDailyActivity(ctx, days)
+			return saveDailyActivity(ctx, days)
+		})
 	})
 
 	return total, nil, err
 }
 
 func (s syncer) dailyHealth(ctx context.Context) (total int, _ []string, err error) {
-	err = s.client.HealthStat(ctx, s.from, s.to, func(payload huawei.Record) error {
-		days := huawei.ParseDailyHealth(payload, s.zone)
-		total += len(days)
+	err = s.catchUp(ctx, dailyHealth, func(from time.Time) error {
+		return s.client.HealthStat(ctx, from, s.to, func(payload huawei.Record) error {
+			days := huawei.ParseDailyHealth(payload, s.zone)
+			total += len(days)
 
-		return saveDailyHealth(ctx, days)
+			return saveDailyHealth(ctx, days)
+		})
 	})
 
 	return total, nil, err
@@ -202,7 +257,12 @@ func (s syncer) workouts(ctx context.Context) (int, []string, error) {
 	if recordedErr != nil && !isCloudError(recordedErr) {
 		return 0, nil, recordedErr
 	}
-	detected, detectedErr := s.detectedWorkouts(ctx)
+	var detected int
+	detectedErr := s.catchUp(ctx, detectedWorkouts, func(from time.Time) (err error) {
+		detected, err = s.detectedWorkouts(ctx, from)
+
+		return err
+	})
 	if detectedErr != nil && !isCloudError(detectedErr) {
 		return recorded, nil, detectedErr
 	}
@@ -245,14 +305,14 @@ func (s syncer) recordedWorkouts(ctx context.Context) (int, error) {
 	})
 }
 
-// detectedWorkouts replaces the detected workouts in range, because a workout
+// detectedWorkouts replaces the detected workouts since from, because a workout
 // that was detected before may since have grown or arrived as a recorded one.
-func (s syncer) detectedWorkouts(ctx context.Context) (int, error) {
-	records, err := s.client.SportsDetail(ctx, s.from, s.to)
+func (s syncer) detectedWorkouts(ctx context.Context, from time.Time) (int, error) {
+	records, err := s.client.SportsDetail(ctx, from, s.to)
 	if err != nil {
 		return 0, err
 	}
-	start, end := s.from.UnixMilli(), s.to.AddDate(0, 0, 1).UnixMilli()
+	start, end := from.UnixMilli(), s.to.AddDate(0, 0, 1).UnixMilli()
 	recorded, err := db.Select[huawei.Window](ctx,
 		"select start_ms, end_ms from workouts where source = 'recorded' and end_ms >= ? and start_ms < ?", start, end)
 	if err != nil {
@@ -270,14 +330,19 @@ func (s syncer) detectedWorkouts(ctx context.Context) (int, error) {
 	})
 }
 
-func (s syncer) body(ctx context.Context) (int, []string, error) {
-	records, err := s.client.HealthData(ctx, s.from, s.to)
-	if err != nil {
-		return 0, nil, err
-	}
-	measurements := huawei.ParseBody(records, s.zone)
+func (s syncer) body(ctx context.Context) (total int, _ []string, err error) {
+	err = s.catchUp(ctx, bodyMeasurements, func(from time.Time) error {
+		records, err := s.client.HealthData(ctx, from, s.to)
+		if err != nil {
+			return err
+		}
+		measurements := huawei.ParseBody(records, s.zone)
+		total = len(measurements)
 
-	return len(measurements), nil, saveBody(ctx, measurements)
+		return saveBody(ctx, measurements)
+	})
+
+	return total, nil, err
 }
 
 func (s syncer) series(ctx context.Context) (total int, warnings []string, err error) {
