@@ -182,6 +182,7 @@ var page = template.Must(template.New("page").Parse(pageHTML))
 
 type view struct {
 	CSS     template.CSS
+	Logo    template.HTML
 	Title   string
 	Message string
 	// Form is set to ask, and Return to go back to the app.
@@ -236,7 +237,7 @@ func refuse(status int, message string) *web.Response {
 }
 
 func render(status int, v view) *web.Response {
-	v.CSS = ui.CSS
+	v.CSS, v.Logo = ui.CSS, ui.Logo
 
 	return ui.Render(status, page, "page", v)
 }

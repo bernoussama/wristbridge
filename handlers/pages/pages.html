@@ -6,11 +6,13 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <style>{{.CSS}}</style>
 </head>
 <body>
 <main class="wide">
-<h1>{{.Title}}</h1>
+<div class="brand">{{.Logo}}<h1>{{.Title}}</h1></div>
 {{- with .Problem}}
 <p class="problem" role="alert">{{.}}</p>
 {{- end}}

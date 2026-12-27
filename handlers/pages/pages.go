@@ -55,6 +55,7 @@ var templates = template.Must(template.New("pages").Parse(source))
 // view is everything a page can show. Each page reads the fields it needs.
 type view struct {
 	CSS      template.CSS
+	Logo     template.HTML
 	CSRF     string
 	Title    string
 	Problem  string
@@ -95,7 +96,7 @@ type row struct {
 }
 
 func render(r *web.Request, status int, name string, v view) *web.Response {
-	v.CSS, v.JS, v.CSRF = ui.CSS, ui.JS, r.Session().Token()
+	v.CSS, v.Logo, v.JS, v.CSRF = ui.CSS, ui.Logo, ui.JS, r.Session().Token()
 
 	return ui.Render(status, templates, name, v)
 }

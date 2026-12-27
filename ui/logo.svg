@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <title>Wristbridge</title>
+  <style>
+    .strap { fill: #1B2330; }
+    .case { fill: #f97316; stroke: #F6F4EF; stroke-width: 2; }
+    .pulse { fill: none; stroke: #1B2330; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      .strap { fill: #F6F4EF; }
+      .case { stroke: #1B2330; }
+    }
+  </style>
+  <rect class="strap" x="11" y="1" width="14" height="34" rx="3"/>
+  <rect class="case" x="5" y="7" width="26" height="22" rx="5"/>
+  <path class="pulse" d="M11 19h4l3-5 3 8 2-3h3"/>
+</svg>
