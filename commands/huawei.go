@@ -18,7 +18,7 @@ func (*Sync) Name() string        { return "huawei:sync" }
 func (*Sync) Description() string { return "Copy new health data from Huawei" }
 
 func (s *Sync) Flags(flags *flag.FlagSet) {
-	flags.IntVar(&s.options.Days, "days", 0, "Fetch the summaries of this many `days`; 0 covers the time since the last sync")
+	flags.IntVar(&s.options.Days, "days", 0, "Fetch the summaries of this many `days`; 0 continues from the last sync of each kind")
 	flags.BoolVar(&s.options.Full, "full", false, "Fetch the raw samples of those days again too")
 }
 

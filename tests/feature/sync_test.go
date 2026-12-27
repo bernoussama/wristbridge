@@ -322,3 +322,108 @@ func TestAQuestionSyncsOldDataFirst(t *testing.T) {
 	equal(t, "syncs when an hour is old", asked(5*time.Minute), 1)
 	equal(t, "syncs right after one", asked(5*time.Minute), 0)
 }
+
+// reach records the first day that each summary was asked for, as days ago, and
+// fails the endpoint named by broken.
+type reach struct {
+	client *laraveltest.Client
+	broken string
+	days   map[string]int
+}
+
+func (c *reach) RoundTrip(r *http.Request) (*http.Response, error) {
+	var query struct{ StartTime int }
+	if err := json.NewDecoder(r.Body).Decode(&query); err != nil {
+		return nil, err
+	}
+	name, body := path.Base(r.URL.Path), huawei.Record{"resultCode": 0}
+	if name == c.broken {
+		body = huawei.Record{"resultCode": 1001}
+	}
+	if day, err := time.Parse("20060102", strconv.Itoa(query.StartTime)); err == nil {
+		c.days[name] = max(c.days[name], int(c.client.Now().UTC().Sub(day).Hours()/24))
+	}
+
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(huawei.JSON(body)))}, nil
+}
+
+// syncedDaily is an account whose history is done and that has just synced. The
+// returned function syncs and gives how many days ago each summary started.
+func syncedDaily(t *testing.T) (*reach, func(health.SyncOptions) map[string]int) {
+	t.Helper()
+	client := syncedBefore(t, &history{now: time.Now().UTC()})
+	client.TravelTo(time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour))
+	for _, done := range []string{"past_workouts", "past_weigh_ins", "past_days"} {
+		exec(t, client, `insert into sync_cursors (cursor_key, last_version, updated_at) values ('`+done+`', 1, '')`)
+	}
+	cloud := &reach{client: client}
+	service := &services.From(client.Context()).Health
+	service.Transport = cloud
+	sync := func(options health.SyncOptions) map[string]int {
+		t.Helper()
+		cloud.days = map[string]int{}
+		if _, err := service.Sync(client.Context(), options); err != nil {
+			t.Fatal(err)
+		}
+
+		return cloud.days
+	}
+	sync(health.SyncOptions{})
+
+	return cloud, sync
+}
+
+var summaryKinds = []string{"getSportsStat", "getHealthStat", "getHealthData", "getSportsDataByTime"}
+
+func TestAFailedKindCatchesUpWithoutWideningTheOthers(t *testing.T) {
+	for _, broken := range summaryKinds {
+		t.Run(broken, func(t *testing.T) {
+			cloud, sync := syncedDaily(t)
+			cloud.broken = broken
+			for range 40 {
+				cloud.client.Travel(24 * time.Hour)
+				sync(health.SyncOptions{})
+			}
+			cloud.broken = ""
+
+			want := map[string]int{}
+			for _, kind := range summaryKinds {
+				want[kind] = 2
+			}
+			want[broken] = 42
+			equal(t, "days back once it works", sync(health.SyncOptions{}), want)
+			want[broken] = 2
+			equal(t, "days back after that", sync(health.SyncOptions{}), want)
+		})
+	}
+}
+
+func TestAShortManualSyncDoesNotHideOlderDays(t *testing.T) {
+	cloud, sync := syncedDaily(t)
+	cloud.client.Travel(10 * 24 * time.Hour)
+	everywhere := func(days int) map[string]int {
+		want := map[string]int{}
+		for _, kind := range summaryKinds {
+			want[kind] = days
+		}
+
+		return want
+	}
+
+	equal(t, "manual", sync(health.SyncOptions{Days: 1}), everywhere(0))
+	equal(t, "automatic", sync(health.SyncOptions{}), everywhere(12))
+	cloud.client.Travel(10 * 24 * time.Hour)
+	equal(t, "long manual", sync(health.SyncOptions{Days: 20}), everywhere(19))
+	equal(t, "automatic after it", sync(health.SyncOptions{}), everywhere(2))
+}
+
+func TestAKindThatNeverWorkedKeepsItsFirstDay(t *testing.T) {
+	cloud, sync := syncedDaily(t)
+	exec(t, cloud.client, "delete from sync_runs")
+	exec(t, cloud.client, "delete from sync_cursors where cursor_key not like 'past_%'")
+	cloud.broken = "getSportsDataByTime"
+	equal(t, "first sync", sync(health.SyncOptions{})[cloud.broken], 29)
+	cloud.client.Travel(40 * 24 * time.Hour)
+	sync(health.SyncOptions{})
+	equal(t, "40 days later", sync(health.SyncOptions{})[cloud.broken], 69)
+}
