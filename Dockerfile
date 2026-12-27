@@ -2,10 +2,10 @@ FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY . .
 # git describe names the build from the history the context brings. A tree whose .git is
 # not a directory, such as a downloaded zip or a git worktree, builds as a dev build.
 RUN apk add --no-cache git
+COPY . .
 RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w -X app/update.Running=$(git describe --tags --dirty 2>/dev/null || echo dev)" -o /app .
 
 FROM alpine:3
