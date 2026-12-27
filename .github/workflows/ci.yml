@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # A new advisory needs no push to matter, so main is scanned every night too.
+  schedule:
+    - cron: "17 4 * * *"
 
 permissions:
   contents: read
