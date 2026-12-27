@@ -328,7 +328,7 @@ func TestOAuthReusedCodeEndsTheConnection(t *testing.T) {
 // The database is a file here, so the requests run on separate connections.
 func TestOAuthRedeemsACodeOnceUnderConcurrency(t *testing.T) {
 	client := laraveltest.New(t, bootstrap.Options(), laraveltest.Env(map[string]string{
-		"APP_ENV": "testing", "CACHE_STORE": "memory", "HUAWEI_TZ": "UTC", "OTEL_SDK_DISABLED": "true", "SESSION_DRIVER": "memory",
+		"APP_ENV": "testing", "CACHE_STORE": "memory", "HUAWEI_TZ": "UTC", "HUAWEI_SYNC_AFTER": "0", "OTEL_SDK_DISABLED": "true", "SESSION_DRIVER": "memory",
 		"DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "test.sqlite"),
 	}))
 	client.Command("migrate").AssertSuccessful()

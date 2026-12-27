@@ -1,9 +1,13 @@
-# Caddy (HTTPS) -> web (:8000) -> SQLite (named volume)
+# web (:8000) -> SQLite (named volume), plus a scheduler that syncs.
+# With the https profile, Caddy serves a domain in front of web.
 #
-# .env next to this file:
-#   DOMAIN       the name that points at this server, such as health.example.com
-#   APP_KEY      encrypts the linked Huawei account: base64:$(openssl rand -base64 32)
-#   HUAWEI_TZ    the time zone of your watch, such as Europe/Paris
+# .env next to this file (see "On a server" in README.md):
+#   APP_KEY            encrypts the linked Huawei account: base64:$(openssl rand -base64 32)
+#   APP_URL            the address clients use, such as https://box.tail1234.ts.net
+#   HUAWEI_TZ          the time zone of your watch, such as Europe/Paris
+#   LISTEN             where web is published; 127.0.0.1:8000 unless set
+#   DOMAIN             with COMPOSE_PROFILES=https: the name that points at this server
+#   HUAWEI_SYNC_AFTER  how old data may be before a question syncs it again; 5m unless set
 
 x-app: &app
     build: .
@@ -18,13 +22,14 @@ x-app: &app
     environment:
         APP_NAME: Wristbridge
         APP_ENV: production
-        APP_URL: 'https://${DOMAIN:?DOMAIN is required}'
+        APP_URL: '${APP_URL:?APP_URL is required}'
         APP_KEY: '${APP_KEY:?APP_KEY is required}'
         DATABASE_URL: sqlite:/app/storage/database.sqlite
         LOG_CHANNEL: stderr
         CACHE_STORE: database
         SESSION_DRIVER: memory
         HUAWEI_TZ: '${HUAWEI_TZ:-UTC}'
+        HUAWEI_SYNC_AFTER: '${HUAWEI_SYNC_AFTER:-5m}'
     volumes:
         - storage:/app/storage
 
@@ -32,6 +37,7 @@ services:
     web:
         <<: *app
         command: ['sh', '-c', '/app/app migrate --force && exec /app/app serve --host=0.0.0.0 --port=8000']
+        ports: ['${LISTEN:-127.0.0.1:8000}:8000']
         healthcheck:
             test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8000/up']
             interval: 30s
@@ -47,8 +53,9 @@ services:
 
     caddy:
         image: caddy:2-alpine
+        profiles: [https]
         restart: unless-stopped
-        command: ['caddy', 'reverse-proxy', '--from', '${DOMAIN}', '--to', 'web:8000']
+        command: ['caddy', 'reverse-proxy', '--from', '${DOMAIN:-}', '--to', 'web:8000']
         ports: ['80:80', '443:443']
         volumes:
             - caddy:/data

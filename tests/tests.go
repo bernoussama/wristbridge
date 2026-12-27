@@ -14,6 +14,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"APP_ENV":           "testing",
 			"CACHE_STORE":       "memory",
 			"HUAWEI_TZ":         "UTC",
+			"HUAWEI_SYNC_AFTER": "0",
 			"OTEL_SDK_DISABLED": "true",
 			"SESSION_DRIVER":    "memory",
 		}),

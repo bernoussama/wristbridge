@@ -26,6 +26,9 @@ const (
 	ScopeSync = oauth.ScopeSync
 )
 
+// syncWait is how long a script waits for new data before it runs on what is saved.
+const syncWait = 20 * time.Second
+
 const instructions = `The user's Huawei Health data: sleep, heart rate, HRV, stress, SpO2, steps, workouts, and weight.
 Call search_docs to find the function and fields you need, then run_script to compute the answer. Do the filtering and math in the script and return only what you need.
 An empty result can mean the dates are outside what was synced, so check the dates in search_docs before telling the user there is no data.`
@@ -88,6 +91,7 @@ Functions: healthStat (daily sleep, heart rate, HRV, stress, SpO2), sportsStat (
 Plain JavaScript without types, imports, network, or console. Limits: 2 seconds, 64 MB, 40,000 characters of output. Aggregate in the script instead of returning raw samples.`,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closed},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in scriptInput) (*mcp.CallToolResult, any, error) {
+		data.Freshen(ctx, syncWait)
 		status, err := data.Status(ctx)
 		if err != nil {
 			return nil, nil, err
@@ -106,7 +110,7 @@ Plain JavaScript without types, imports, network, or console. Limits: 2 seconds,
 		}
 
 		answer := text(result)
-		if note := staleness(status, date.Now(ctx)); note != "" {
+		if note := staleness(status, date.Now(ctx), data.SyncAfter); note != "" {
 			answer.Content = append(answer.Content, &mcp.TextContent{Text: note})
 		}
 
@@ -117,7 +121,7 @@ Plain JavaScript without types, imports, network, or console. Limits: 2 seconds,
 		mcp.AddTool(server, &mcp.Tool{
 			Name:        "sync",
 			Title:       "Fetch new data from Huawei",
-			Description: "Copy the newest data from Huawei's cloud. Data also syncs on a schedule, so call this only when the user wants data from the last hour or run_script shows something missing. Takes up to a minute.",
+			Description: "Copy the newest data from Huawei's cloud. run_script already fetches new data when the saved data is old, so call this only when run_script shows something missing or the user wants older days fetched again. Takes up to a minute.",
 			Annotations: &mcp.ToolAnnotations{DestructiveHint: closed, IdempotentHint: true},
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90,"description":"Days of summaries to fetch again. Omit to fetch what is new."}},"additionalProperties":false}`),
 		}, func(_ context.Context, _ *mcp.CallToolRequest, in syncInput) (*mcp.CallToolResult, health.Run, error) {
@@ -133,12 +137,15 @@ Plain JavaScript without types, imports, network, or console. Limits: 2 seconds,
 const notLinked = "No Huawei account is linked, so there is no data yet. The person who runs this server has to run its huawei:login command."
 
 // staleness warns when the newest data may be older than the user expects.
-func staleness(status health.Status, now time.Time) string {
+func staleness(status health.Status, now time.Time, after time.Duration) string {
 	switch {
 	case status.Link == health.LinkExpired:
 		return "Note: the Huawei sign-in expired, so no new data arrives. The person who runs this server has to run its huawei:login command."
 	case status.SyncedAt != nil && now.Sub(*status.SyncedAt) > 24*time.Hour:
 		return fmt.Sprintf("Note: the data was last synced %d days ago.", int(now.Sub(*status.SyncedAt).Hours()/24))
+	case status.SyncedAt != nil && after > 0 && now.Sub(*status.SyncedAt) > after:
+		// Freshen ran first, so newer data is still on its way or could not be fetched.
+		return fmt.Sprintf("Note: newer data could not be fetched in time. This was synced %d minutes ago.", int(now.Sub(*status.SyncedAt).Minutes()))
 	}
 
 	return ""
