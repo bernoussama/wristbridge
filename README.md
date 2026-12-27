@@ -100,7 +100,7 @@ Caddy gets the certificate.
 
 The setup link leads you through it:
 
-1. **Connect Huawei.** Choose **Sign in with Huawei**, sign in, and copy the address of the page it ends on. Paste it back. If Huawei refuses, the page asks for your region.
+1. **Connect Huawei.** Choose **Sign in with Huawei** and sign in. If Huawei refuses, the page asks for your region.
 2. **See your data arrive.**
 3. **Create a password.** At least 12 characters.
 4. **Add your app.** Pick Claude Code, Cursor or another. The page says when it has connected.
@@ -145,6 +145,7 @@ Scripts can only read. Each runs in a separate process with no environment, for 
 ## Keep it safe
 
 - Anyone with the setup link before you set a password, a token, or your password can read all your health data, including where you ran.
+- Huawei's sign-in page is shown through this server, so the password you type reaches Huawei through Wristbridge.
 - The Huawei sign-in is stored encrypted with `APP_KEY`. The health data itself is not encrypted, so protect the machine.
 - What your agent reads is sent to the company that runs its model.
 

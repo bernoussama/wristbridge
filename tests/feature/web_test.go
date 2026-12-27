@@ -30,9 +30,8 @@ func TestSetUpInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.Get(link.RequestURI()).AssertRedirect("/huawei")
-	client.Get("/huawei").AssertOK().AssertSee("Sign in with Huawei").AssertDontSee("Region of your")
-	client.Post("/huawei", url.Values{"region": {"dra"}, "address": {"https://example.com/"}}).
-		AssertUnprocessable().AssertSee("no sign-in code").AssertSee("Region of your")
+	client.Get("/huawei").AssertOK().AssertSee("Sign in with Huawei").AssertDontSee("Address of that page").AssertDontSee("Region of your")
+	client.Get("/oauth2/v3/authorize").AssertNotFound()
 	// Tokens wait for the password.
 	client.Post("/tokens", url.Values{"app": {"claude"}}).AssertRedirect("/login")
 
@@ -78,18 +77,34 @@ func (h *huaweiSignIn) RoundTrip(r *http.Request) (*http.Response, error) {
 	return h.history.RoundTrip(r)
 }
 
-func TestPastingTheAddressConnectsHuaweiAndSyncs(t *testing.T) {
+// huaweiLogin is Huawei's sign-in pages, ending on the hms:// redirect.
+type huaweiLogin struct{ state string }
+
+func (h *huaweiLogin) RoundTrip(r *http.Request) (*http.Response, error) {
+	if state := r.URL.Query().Get("state"); state != "" {
+		h.state = state
+	}
+	body, kind := "HUAWEI ID login", "text/html; charset=utf-8"
+	if strings.Contains(r.URL.Path, "/ajax/login") {
+		body, kind = `{"callbackURL":"hms://redirect_url?code=abc&state=`+h.state+`"}`, "application/json"
+	}
+
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestSigningInThroughTheRelayConnectsHuaweiAndSyncs(t *testing.T) {
 	client := tests.New(t)
 	service := &services.From(client.Context()).Health
-	service.Transport, service.RequestDelay = &huaweiSignIn{history{now: time.Now()}}, 0
+	service.Transport, service.LoginTransport, service.RequestDelay = &huaweiSignIn{history{now: time.Now()}}, &huaweiLogin{}, 0
 	link, err := url.Parse(pages.SetupLink(client.Context()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.Get(link.RequestURI()).AssertRedirect("/huawei")
 
-	client.WithoutRedirects().Post("/huawei", url.Values{"region": {"dra"}, "address": {"hms://redirect_url?code=abc&state=s"}}).
-		AssertStatus(http.StatusFound)
+	client.Get("/huawei/sign-in").AssertOK().AssertSee("HUAWEI ID login")
+	client.PostBody("/oauth2/ajax/login", "application/json", []byte(`{}`)).AssertOK().AssertSee("/huawei/caught").AssertDontSee("code=abc")
+	client.WithoutRedirects().Get("/huawei/caught").AssertStatus(http.StatusFound)
 
 	client.Get("/huawei").AssertOK().AssertSee("Huawei is connected").AssertSee(" on ").AssertSee("Continue")
 }
