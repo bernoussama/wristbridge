@@ -1,9 +1,9 @@
 # web (:8000) -> SQLite (named volume), plus a scheduler that syncs.
 # With the https profile, Caddy serves a domain in front of web.
 #
-# .env next to this file (see "On a server" in README.md):
+# .env next to this file (see README.md). APP_KEY is required.
 #   APP_KEY            encrypts the linked Huawei account: base64:$(openssl rand -base64 32)
-#   APP_URL            the address clients use, such as https://box.tail1234.ts.net
+#   APP_URL            the address clients use; http://localhost:8000 unless set
 #   HUAWEI_TZ          the time zone of your watch, such as Europe/Paris
 #   LISTEN             where web is published; 127.0.0.1:8000 unless set
 #   DOMAIN             with COMPOSE_PROFILES=https: the name that points at this server
@@ -22,7 +22,7 @@ x-app: &app
     environment:
         APP_NAME: Wristbridge
         APP_ENV: production
-        APP_URL: '${APP_URL:?APP_URL is required}'
+        APP_URL: '${APP_URL:-http://localhost:8000}'
         APP_KEY: '${APP_KEY:?APP_KEY is required}'
         DATABASE_URL: sqlite:/app/storage/database.sqlite
         LOG_CHANNEL: stderr
