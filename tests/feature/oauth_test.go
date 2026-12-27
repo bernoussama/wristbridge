@@ -502,7 +502,7 @@ func TestAForgottenPasswordIsResetAndAppsAreDisconnected(t *testing.T) {
 	first, second := connect(), connect()
 	agent := withToken(t, client, "health:read")
 	client.Post("/login", url.Values{"password": {password}}).AssertRedirect("/")
-	page := client.Get("/").AssertSee("Connected apps").Body
+	page := client.Get("/").AssertSee("Apps").Body
 	listed := regexp.MustCompile(`action="/apps/disconnect">.*?name="id" value="(\d+)"`).FindStringSubmatch(page)
 	client.Post("/apps/disconnect", url.Values{"id": {listed[1]}}).AssertRedirect("/")
 	if works(client, first.AccessToken) || !works(client, second.AccessToken) {

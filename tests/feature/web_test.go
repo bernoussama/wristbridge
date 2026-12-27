@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"app/handlers/pages"
+	"app/models"
 	"app/services"
 	"app/tests"
 )
@@ -29,24 +30,29 @@ func TestSetUpInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.Get(link.RequestURI()).AssertRedirect("/huawei")
-	client.Get("/huawei").AssertOK().AssertSee("Open Huawei sign-in")
+	client.Get("/huawei").AssertOK().AssertSee("Sign in with Huawei").AssertDontSee("Region of your")
 	client.Post("/huawei", url.Values{"region": {"dra"}, "address": {"https://example.com/"}}).
-		AssertUnprocessable().AssertSee("no sign-in code")
+		AssertUnprocessable().AssertSee("no sign-in code").AssertSee("Region of your")
 	// Tokens wait for the password.
-	client.Post("/tokens", url.Values{"name": {"early"}}).AssertRedirect("/login")
+	client.Post("/tokens", url.Values{"app": {"claude"}}).AssertRedirect("/login")
 
-	client.Post("/password", url.Values{"password": {password}, "again": {password}}).AssertRedirect("/")
-	page := client.Post("/tokens", url.Values{"name": {"laptop"}}).AssertOK().Body
+	client.Post("/password", url.Values{"password": {password}, "again": {password}}).AssertRedirect("/agent")
+	page := client.Post("/tokens", url.Values{"app": {"other"}, "name": {"laptop"}}).AssertOK().Body
 	token := regexp.MustCompile(`hh_[A-Za-z0-9_|]+`).FindString(page)
-	if token == "" {
-		t.Fatal("the new token isn't on the page")
+	wait := regexp.MustCompile(`data-wait="([^"]+)"`).FindStringSubmatch(page)
+	if token == "" || wait == nil {
+		t.Fatal("the new token or the wait for it isn't on the page")
 	}
-	if again := client.Get("/").AssertOK().AssertSee("laptop").Body; strings.Contains(again, token) {
+	home := client.Get("/").AssertOK().AssertSee("laptop").AssertSee("asked anything yet").Body
+	if strings.Contains(home, token) {
 		t.Error("the token is shown a second time")
 	}
 
+	client.Get(wait[1]).AssertOK().AssertSee(`"app":""`)
 	agent := client.WithToken(token)
 	rpc(t, agent, "tools/list", map[string]any{})
+	client.Get(wait[1]).AssertOK().AssertSee(`"app":"laptop"`)
+	client.Get("/").AssertSee("Asked just now")
 
 	id := regexp.MustCompile(`name="id" value="(\d+)"`).FindStringSubmatch(client.Get("/").Body)[1]
 	client.Post("/tokens/revoke", url.Values{"id": {id}}).AssertRedirect("/")
@@ -85,5 +91,15 @@ func TestPastingTheAddressConnectsHuaweiAndSyncs(t *testing.T) {
 	client.WithoutRedirects().Post("/huawei", url.Values{"region": {"dra"}, "address": {"hms://redirect_url?code=abc&state=s"}}).
 		AssertStatus(http.StatusFound)
 
-	client.Get("/huawei").AssertOK().AssertSee("Connected. Synced").AssertSee("Continue to password")
+	client.Get("/huawei").AssertOK().AssertSee("Huawei is connected").AssertSee(" on ").AssertSee("Continue")
+}
+
+func TestTheHomePageWarnsBeforeTheHuaweiSignInEnds(t *testing.T) {
+	client := syncedBefore(t, &history{now: time.Now()}) // Its sign-in has a day left.
+	if err := models.SetOwnerPassword(client.Context(), password); err != nil {
+		t.Fatal(err)
+	}
+	client.Post("/login", url.Values{"password": {password}}).AssertRedirect("/")
+
+	client.Get("/").AssertOK().AssertSee("The Huawei sign-in ends on")
 }

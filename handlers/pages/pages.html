@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
 <title>{{.Title}}</title>
 <style>{{.CSS}}</style>
 </head>
@@ -18,13 +18,14 @@
 
 {{define "bottom"}}
 </main>
+<script>{{.JS}}</script>
 </body>
 </html>
 {{end}}
 
 {{define "csrf"}}<input type="hidden" name="_token" value="{{.CSRF}}">{{end}}
 
-{{define "message"}}{{template "top" .}}<p>{{.Message}}</p>{{template "bottom"}}{{end}}
+{{define "message"}}{{template "top" .}}<p>{{.Message}}</p>{{template "bottom" .}}{{end}}
 
 {{define "login"}}{{template "top" .}}
 <form method="post" action="/login">
@@ -33,7 +34,7 @@
 <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
 <button>Sign in</button>
 </form>
-{{- template "bottom"}}{{end}}
+{{- template "bottom" .}}{{end}}
 
 {{define "password"}}{{template "top" .}}
 <p>It opens these pages and lets apps connect. Use at least 12 characters.</p>
@@ -48,117 +49,174 @@
 {{- if not .SetupNow}}
 <p><a href="/">Back</a></p>
 {{- end}}
-{{- template "bottom"}}{{end}}
+{{- template "bottom" .}}{{end}}
 
-{{define "status"}}
-{{- if eq .Link "linked"}}
-{{- if .Syncing}}
-<p role="status">Connected. Syncing now. The first time can take a few minutes.</p>
-{{- else if .SyncError}}
-<p class="problem">Connected, but the last sync failed: {{.SyncError}}</p>
-{{- else if .SyncedAt}}
-<p>Connected. Synced {{.SyncedAt}}.</p>
-{{- else}}
-<p>Connected. Nothing has synced yet.</p>
+{{define "warnings"}}
+{{- if eq .Link "expired"}}
+<p class="problem">The Huawei sign-in expired. <a href="/huawei?again">Sign in again</a> to keep syncing.</p>
+{{- else if .EndsOn}}
+<p class="problem">The Huawei sign-in ends on {{.EndsOn}}. <a href="/huawei?again">Sign in again</a> before then.</p>
 {{- end}}
-{{- with .Days}}
-<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
-{{- end}}
-{{- else if eq .Link "expired"}}
-<p class="problem">The Huawei sign-in expired. Sign in again to keep syncing.</p>
-{{- else}}
-<p>Huawei isn't connected.</p>
+{{- if and .SyncError (eq .Link "linked")}}
+<p class="problem">The last sync didn't finish. It tries again within half an hour, and the server's log says what happened.</p>
 {{- end}}
 {{- end}}
 
 {{define "signin"}}
+<a class="button primary" href="{{.SignInURL}}" target="_blank" rel="noreferrer">Sign in with Huawei</a>
+<p>You'll end on a blank page, or one that doesn't load. Copy its address and paste it here.</p>
 <form method="post" action="/huawei">
 {{template "csrf" .}}
-<label for="region">Region</label>
+<label for="address">Address of that page</label>
+<textarea id="address" name="address" required spellcheck="false" autocomplete="off"></textarea>
+{{- if .AskRegion}}
+<label for="region">Region of your HUAWEI ID</label>
 <select id="region" name="region">
 {{- range .Regions}}
 <option value="{{.Value}}"{{if eq .Value $.Region}} selected{{end}}>{{.Label}}</option>
 {{- end}}
 </select>
-<ol>
-<li>Open Huawei's page and sign in with the HUAWEI ID of your Health app.</li>
-<li>It ends on a page that doesn't load, or a blank one. Copy that page's address.</li>
-<li>Paste it below.</li>
-</ol>
-<a class="button" href="{{.SignInURL}}" target="_blank" rel="noreferrer">Open Huawei sign-in</a>
-<label for="address">Address you copied</label>
-<textarea id="address" name="address" required spellcheck="false" autocomplete="off"></textarea>
-<button>Connect</button>
+{{- else}}
+<input type="hidden" name="region" value="{{.Region}}">
+{{- end}}
+<button class="plain">Connect</button>
 </form>
-<p>No address with <code>code=</code> in it? Before signing in, press F12 and open the Console. Then copy the line that mentions <code>hms://</code> and paste that.</p>
+<details>
+<summary>No address to copy?</summary>
+<p>Before signing in, press F12 and open the Console. Afterwards, copy the line that mentions <code>hms://</code> and paste that.</p>
+</details>
 {{- end}}
 
 {{define "huawei"}}{{template "top" .}}
-{{- template "status" .}}
-{{- if eq .Link "linked"}}
-{{- if .SetupNow}}
-<a class="button" href="/password">Continue to password</a>
+{{- if and (eq .Link "linked") (not .Again)}}
+{{- if .Syncing}}
+<p role="status">The first time can take a few minutes.</p>
+{{- with .Days}}
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+{{- end}}
 {{- else}}
-<p><a href="/">Back</a></p>
+{{- with .Latest}}
+<p class="fact">{{.}}</p>
+{{- else}}
+<p>No data yet. Check that cloud sync is on in the Huawei Health app.</p>
 {{- end}}
-<h2>Sign in again or use another account</h2>
+{{- template "warnings" .}}
+{{- if .SetupNow}}
+<a class="button primary" href="/password">Continue</a>
+{{- else}}
+<a class="button primary" href="/">Done</a>
 {{- end}}
+<p><a href="/huawei?again">Use another account</a></p>
+{{- end}}
+{{- else}}
 {{- template "signin" .}}
-{{- if and (not .SetupNow) (ne .Link "linked")}}
+{{- if not .SetupNow}}
 <p><a href="/">Back</a></p>
 {{- end}}
-{{- template "bottom"}}{{end}}
-
-{{define "home"}}{{template "top" .}}
-<h2>Huawei</h2>
-{{- template "status" .}}
-<div class="foot">
-<a href="/huawei">{{if eq .Link "linked"}}Sign in again{{else}}Connect Huawei{{end}}</a>
-{{- if and (eq .Link "linked") (not .Syncing)}}
-<form method="post" action="/sync">{{template "csrf" .}}<button class="link">Sync now</button></form>
 {{- end}}
-</div>
+{{- template "bottom" .}}{{end}}
 
-<h2>Connect your agent</h2>
-<p>Apps that can sign in need only this address. They ask for your password.</p>
+{{define "agent"}}{{template "top" .}}
+{{- if not .App}}
+<a class="button" href="/agent?app=claude">Claude Code</a>
+<a class="button" href="/agent?app=cursor">Cursor</a>
+<a class="button" href="/agent?app=other">Another app</a>
+{{- else if and .CanOAuth (eq .App "claude")}}
+<p>Run this in a terminal:</p>
+<pre>{{.Command}}</pre>
+<p>Then run <code>/mcp</code> in Claude Code and sign in with your password.</p>
+<p role="status" data-wait="{{.Wait}}">Waiting for Claude Code.</p>
+<details>
+<summary>Use a token instead</summary>
+{{- template "tokenform" .}}
+</details>
+{{- else if and .CanOAuth (eq .App "other")}}
+<p>If your app can sign in, give it this address. It asks for your password.</p>
 <pre>{{.Address}}</pre>
-{{- if .Token}}
-<p role="status">Copy the token now. It isn't shown again.</p>
-<pre>{{.Token}}</pre>
-<p>For Claude Code:</p>
-<pre>claude mcp add --transport http wristbridge {{.Address}} --header "Authorization: Bearer {{.Token}}"</pre>
+<p role="status" data-wait="{{.Wait}}">Waiting for your app.</p>
+<details{{if .Problem}} open{{end}}>
+<summary>My app asks for a token</summary>
+{{- template "tokenform" .}}
+</details>
+{{- else}}
+{{- template "tokenform" .}}
 {{- end}}
+<p><a href="{{if .App}}/agent{{else}}/{{end}}">Back</a></p>
+{{- template "bottom" .}}{{end}}
 
-<h2>Tokens</h2>
-<p>For apps that ask you to paste one. Each works for 90 days.</p>
-{{- with .Tokens}}
-<ul>
-{{- range .}}
-<li><span>{{.Name}}<small>{{.Details}}</small></span>
-<form method="post" action="/tokens/revoke">{{template "csrf" $}}<input type="hidden" name="id" value="{{.ID}}"><button class="plain">Revoke</button></form></li>
-{{- end}}
-</ul>
-{{- end}}
+{{define "tokenform"}}
 <form method="post" action="/tokens">
 {{template "csrf" .}}
-<label for="name">Name for a new token</label>
+<input type="hidden" name="app" value="{{.App}}">
+{{- if eq .App "other"}}
+<label for="name">App name</label>
 <input id="name" name="name" type="text" maxlength="50" required autocomplete="off">
+{{- end}}
 <label class="check"><input type="checkbox" name="sync" value="yes" checked>Let it fetch new data from Huawei</label>
-<button>Create token</button>
+<button>{{if eq .App "claude"}}Create command{{else if eq .App "cursor"}}Create Cursor button{{else}}Create token{{end}}</button>
 </form>
+{{- end}}
 
-{{- with .Apps}}
-<h2>Connected apps</h2>
+{{define "token"}}{{template "top" .}}
+{{- if eq .App "claude"}}
+<p>Run this in a terminal. It isn't shown again.</p>
+<pre>{{.Command}}</pre>
+{{- else if eq .App "cursor"}}
+<a class="button primary" href="{{.Cursor}}">Add to Cursor</a>
+<details>
+<summary>The button does nothing?</summary>
+<p>Add a server in Cursor with this address:</p>
+<pre>{{.Address}}</pre>
+<p>Give it an <code>Authorization</code> header with this value:</p>
+<pre>Bearer {{.Token}}</pre>
+</details>
+{{- else}}
+<p>Give your app this address and token. The token isn't shown again.</p>
+<pre>{{.Address}}</pre>
+<pre>{{.Token}}</pre>
+{{- end}}
+<p>It works for 90 days.</p>
+<p role="status" data-wait="{{.Wait}}">Waiting for its first request.</p>
+<a class="button" href="/">Done</a>
+{{- template "bottom" .}}{{end}}
+
+{{define "home"}}{{template "top" .}}
+{{- if .Syncing}}
+<p role="status">Syncing now.</p>
+{{- end}}
+{{- with .Latest}}
+<p class="fact">{{.}}</p>
+{{- end}}
+{{- with .SyncedAt}}
+<p>Synced {{.}}.</p>
+{{- end}}
+{{- template "warnings" .}}
+{{- if eq .Link "none"}}
+<a class="button primary" href="/huawei">Connect Huawei</a>
+{{- end}}
+
+<h2>Apps</h2>
+{{- if or .Tokens .Apps}}
 <ul>
-{{- range .}}
+{{- range .Apps}}
 <li><span>{{.Name}}<small>{{.Details}}</small></span>
-<form method="post" action="/apps/disconnect">{{template "csrf" $}}<input type="hidden" name="id" value="{{.ID}}"><button class="plain">Disconnect</button></form></li>
+<form method="post" action="/apps/disconnect">{{template "csrf" $}}<input type="hidden" name="id" value="{{.ID}}"><button class="plain">Remove</button></form></li>
+{{- end}}
+{{- range .Tokens}}
+<li><span>{{.Name}}<small>{{.Details}}</small></span>
+<form method="post" action="/tokens/revoke">{{template "csrf" $}}<input type="hidden" name="id" value="{{.ID}}"><button class="plain">Remove</button></form></li>
 {{- end}}
 </ul>
+{{- else}}
+<p>Add your agent, then ask it how you slept.</p>
 {{- end}}
+<a class="button{{if ne .Link "none"}} primary{{end}}" href="/agent">Add an app</a>
 
 <div class="foot">
+{{- if eq .Link "linked"}}
+<form method="post" action="/sync">{{template "csrf" .}}<button class="link">Sync now</button></form>
+{{- end}}
 <a href="/password">Change password</a>
 <form method="post" action="/logout">{{template "csrf" .}}<button class="link">Sign out</button></form>
 </div>
-{{- template "bottom"}}{{end}}
+{{- template "bottom" .}}{{end}}
