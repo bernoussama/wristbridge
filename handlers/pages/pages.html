@@ -145,7 +145,7 @@
 <label for="name">App name</label>
 <input id="name" name="name" type="text" maxlength="50" required autocomplete="off">
 {{- end}}
-<label class="check"><input type="checkbox" name="sync" value="yes" checked>Let it fetch new data from Huawei</label>
+<label class="check"><input type="checkbox" name="sync" value="yes">Let it fetch new data from Huawei</label>
 <button>{{if eq .App "claude"}}Create command{{else if eq .App "cursor"}}Create Cursor button{{else}}Create token{{end}}</button>
 </form>
 {{- end}}
