@@ -9,21 +9,23 @@ import (
 
 func TestParseReadsWhatGitDescribeWrites(t *testing.T) {
 	for name, test := range map[string]struct {
-		written                    string
-		major, minor, patch, after int
-		ok                         bool
+		written string
+		want    Number
+		ok      bool
 	}{
-		"a release":     {"v0.2.0", 0, 2, 0, 0, true},
-		"after it":      {"v0.2.0-3-g1a2b3c4", 0, 2, 0, 3, true},
-		"dirty":         {"1.2.3-dirty", 1, 2, 3, 0, true},
-		"without the v": {"0.10.1", 0, 10, 1, 0, true},
-		"a bare commit": {"1a2b3c4", 0, 0, 0, 0, false},
-		"dev":           {"dev", 0, 0, 0, 0, false},
-		"nothing":       {"", 0, 0, 0, 0, false},
-		"two parts":     {"v0.2", 0, 0, 0, 0, false},
+		"a release":     {"v0.2.0", Number{0, 2, 0}, true},
+		"after it":      {"v0.2.0-3-g1a2b3c4", Number{0, 2, 0}, true},
+		"dirty":         {"1.2.3-dirty", Number{1, 2, 3}, true},
+		"without the v": {"0.10.1", Number{0, 10, 1}, true},
+		"a bare commit": {"1a2b3c4", Number{}, false},
+		"dev":           {"dev", Number{}, false},
+		"nothing":       {"", Number{}, false},
+		"two parts":     {"v0.2", Number{}, false},
+		"a prerelease":  {"v0.3.0-rc1", Number{}, false},
+		"too large":     {"v99999999999999999999.0.0", Number{}, false},
 	} {
 		n, ok := Parse(test.written)
-		if ok != test.ok || n != (Number{test.major, test.minor, test.patch, test.after}) {
+		if ok != test.ok || n != test.want {
 			t.Errorf("%s: %q parsed as %v, %v", name, test.written, n, ok)
 		}
 	}
@@ -51,7 +53,8 @@ func TestNewerComparesNumbersNotText(t *testing.T) {
 	}
 }
 
-// github stands in for GitHub. It answers with status and reply.
+// github stands in for GitHub. It answers with status and reply. A redirect
+// leads to a page that would satisfy the checker, if it followed one.
 type github struct {
 	status int
 	reply  string
@@ -59,6 +62,10 @@ type github struct {
 }
 
 func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/elsewhere" {
+		_, _ = io.WriteString(w, `{"tag_name":"v9.9.9","html_url":"https://example.test/elsewhere"}`)
+		return
+	}
 	g.agent = r.Header.Get("User-Agent")
 	if g.status == http.StatusFound {
 		http.Redirect(w, r, "/elsewhere", http.StatusFound)
@@ -122,6 +129,12 @@ func TestCheckAsksOnceAndKeepsTheLastGoodAnswer(t *testing.T) {
 		if _, ok := checker.Available(); ok {
 			t.Errorf("%s was told to update to v0.2.0", running)
 		}
+	}
+
+	// The owner's no holds, whoever asks.
+	off := &Checker{}
+	if err := off.Check(t.Context()); err != nil || off.latest.Load() != nil {
+		t.Errorf("an off checker asked: %v, %v", err, off.latest.Load())
 	}
 
 	// A build that no release contains can't compare, so it says nothing.

@@ -20,28 +20,32 @@ var Running string
 // LatestRelease is where GitHub names the newest release.
 const LatestRelease = "https://api.github.com/repos/bernoussama/wristbridge/releases/latest"
 
-// Number is a release, and how many commits were built after it.
+// Number is a release.
 type Number struct {
-	Major, Minor, Patch, After int
+	Major, Minor, Patch int
 }
 
 func (n Number) String() string { return fmt.Sprintf("v%d.%d.%d", n.Major, n.Minor, n.Patch) }
 
-var described = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-(\d+)-g[0-9a-f]+)?(?:-dirty)?$`)
+var described = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-\d+-g[0-9a-f]+)?(?:-dirty)?$`)
 
 // Parse reads what git describe wrote. ok is false for a name that no release
-// has, such as "dev" or a bare commit.
-func Parse(name string) (n Number, ok bool) {
+// has: "dev", a bare commit, or a prerelease such as v0.3.0-rc1.
+func Parse(name string) (Number, bool) {
 	found := described.FindStringSubmatch(name)
 	if found == nil {
 		return Number{}, false
 	}
-	n.Major, _ = strconv.Atoi(found[1])
-	n.Minor, _ = strconv.Atoi(found[2])
-	n.Patch, _ = strconv.Atoi(found[3])
-	n.After, _ = strconv.Atoi(found[4]) // Nothing, so zero, for a release itself.
+	var numbers [3]int
+	for i, text := range found[1:] {
+		number, err := strconv.Atoi(text)
+		if err != nil {
+			return Number{}, false
+		}
+		numbers[i] = number
+	}
 
-	return n, true
+	return Number{numbers[0], numbers[1], numbers[2]}, true
 }
 
 // Newer says whether n is a later release than other.
@@ -84,6 +88,10 @@ type Checker struct {
 // Check asks once. A failed ask keeps the last answer, so a server that is
 // offline still knows what it heard before.
 func (c *Checker) Check(ctx context.Context) error {
+	// The owner's no holds, whoever asks.
+	if !c.On {
+		return nil
+	}
 	address, transport := c.URL, c.Transport
 	if address == "" {
 		address = LatestRelease
