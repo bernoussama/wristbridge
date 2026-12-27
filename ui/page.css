@@ -50,6 +50,7 @@ pre{margin:8px 0 0;padding:12px 14px;background:var(--block);border-radius:12px;
 .problem{color:var(--bad)}
 .foot{flex-wrap:wrap;display:flex;gap:20px;align-items:center;margin-top:32px}
 .foot form{margin:0}
+.foot span{color:var(--soft);font-size:14px}
 .link{height:auto;padding:0;background:none;color:var(--link);font-weight:400;text-decoration:underline}
 .link:hover{background:none}
 .button.primary{background:#f97316;color:#2a1000}

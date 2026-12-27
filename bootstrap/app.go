@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	laravel "go.laravel.com"
@@ -54,6 +55,22 @@ func Options() laravel.Options {
 			When: func(host laravel.Host) bool { return host.IsServer() },
 			Run: func(ctx context.Context) error {
 				return services.From(ctx).Health.SyncIfDue(ctx, 35*time.Minute)
+			},
+		}, {
+			// The home page says when a newer release exists.
+			Name: "update-check", Every: 24 * time.Hour, Immediately: true,
+			When: func(host laravel.Host) bool { return host.IsServer() },
+			Run: func(ctx context.Context) error {
+				checker := services.From(ctx).Update
+				if !checker.On {
+					return nil
+				}
+				if err := checker.Check(ctx); err != nil {
+					// A server may have no way out, which is no reason for a warning every day.
+					slog.InfoContext(ctx, "could not learn which Wristbridge release is newest", "error", err)
+				}
+
+				return nil
 			},
 		}},
 

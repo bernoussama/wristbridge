@@ -10,11 +10,13 @@ import (
 
 	"app/health"
 	"app/oauth"
+	"app/update"
 )
 
 type Services struct {
 	Health health.Service
 	OAuth  oauth.Service
+	Update *update.Checker
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -27,6 +29,8 @@ func New(env *config.Env, app *laravel.App) Services {
 			SyncAfter:      env.Value("HUAWEI_SYNC_AFTER", 5*time.Minute, time.ParseDuration),
 		},
 		OAuth: oauth.Service{Documents: oauth.PublicOnly()},
+		// The home page says when a newer release exists, unless the owner asked not to be told.
+		Update: &update.Checker{On: env.Bool("UPDATE_CHECK", true), Transport: http.DefaultTransport},
 	}
 }
 

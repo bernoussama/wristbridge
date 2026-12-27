@@ -14,6 +14,7 @@ import (
 	"app/models"
 	"app/services"
 	"app/tests"
+	"app/update"
 )
 
 // A fresh server is set up in the browser: the link, a password, a token.
@@ -117,6 +118,38 @@ func TestTheHomePageWarnsBeforeTheHuaweiSignInEnds(t *testing.T) {
 	client.Post("/login", url.Values{"password": {password}}).AssertRedirect("/")
 
 	client.Get("/").AssertOK().AssertSee("The Huawei sign-in ends on")
+}
+
+// releases stands in for GitHub and names one newest release.
+type releases struct{ tag string }
+
+func (r *releases) RoundTrip(*http.Request) (*http.Response, error) {
+	body := `{"tag_name":"` + r.tag + `","html_url":"https://github.test/releases/` + r.tag + `"}`
+
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestTheHomePageSaysWhenANewerReleaseExists(t *testing.T) {
+	client := tests.New(t)
+	checker := services.From(client.Context()).Update
+	checker.On, checker.Transport, checker.URL = true, &releases{tag: "v0.2.0"}, "https://github.test/latest"
+	if err := models.SetOwnerPassword(client.Context(), password); err != nil {
+		t.Fatal(err)
+	}
+	client.Post("/login", url.Values{"password": {password}}).AssertRedirect("/")
+	update.Running = "v0.1.0-3-g1a2b3c4"
+	t.Cleanup(func() { update.Running = "" })
+
+	// Until the server has asked, and whenever it can't, the page only names the build.
+	client.Get("/").AssertSee("Wristbridge v0.1.0-3-g1a2b3c4").AssertDontSee("is available")
+	if err := checker.Check(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/").AssertSee(`<a href="https://github.test/releases/v0.2.0">Wristbridge v0.2.0 is available.</a> You run v0.1.0-3-g1a2b3c4.`)
+
+	// A build that is the release itself, or comes after it, hears nothing.
+	update.Running = "v0.2.0-5-g1a2b3c4"
+	client.Get("/").AssertSee("Wristbridge v0.2.0-5-g1a2b3c4").AssertDontSee("is available")
 }
 
 func TestTheFaviconIsServedAndLinkedOnEveryPage(t *testing.T) {
