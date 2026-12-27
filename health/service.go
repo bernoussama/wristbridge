@@ -24,9 +24,10 @@ var (
 )
 
 type Service struct {
-	Zone         *time.Location
-	Transport    http.RoundTripper
-	RequestDelay time.Duration
+	Zone           *time.Location
+	Transport      http.RoundTripper
+	LoginTransport http.RoundTripper
+	RequestDelay   time.Duration
 	// SyncAfter is how old data may be before a question fetches it again. 0 never does.
 	SyncAfter time.Duration
 }
