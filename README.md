@@ -92,7 +92,7 @@ A server keeps syncing when your computer is off. Use the same Compose commands,
 | [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
 | [A domain](#on-a-domain) | Web apps must reach it from the internet, and ports 80/443 are open. | Yes |
 
-On the server, clone the repo and write `.env` as in [Run it](#run-it). Then add the lines from one of the sections below. `APP_URL` must be the address you open in your browser: under Docker the server refuses requests for any other host name. Without Docker, `serve` runs in the local environment, which does not check the host name. Start it and get the setup link:
+On the server, clone the repo and write `.env` as in [Run it](#run-it). Then add the lines from one of the sections below. `APP_URL` must be the address you open in your browser. Docker refuses requests for any other host name. Without Docker, `serve` writes `APP_ENV=local` into a new `.env`, and the local environment does not check the host name. A `.env` you wrote yourself keeps the check unless it sets `APP_ENV=local`. Start it and get the setup link:
 
 ```sh
 docker compose up -d --build
