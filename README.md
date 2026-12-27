@@ -9,10 +9,7 @@ It shows what your watch measured. It is not medical advice.
 ## You need
 
 - A HUAWEI ID, with cloud sync turned on in the Huawei Health app.
-- Linux or macOS. macOS has not been tried. `install.sh` downloads [Go](https://go.dev/dl/) if you need it.
-- Chrome or Chromium, to sign in.
-
-Accounts sign in through Huawei's Africa and Middle East region. Accounts from other regions have not been tested. If yours is refused, try another region: `./wristbridge huawei:login --region dre` (or `drru`, `cn`).
+- One of these: Linux or macOS for your own computer, or a server with [Docker](https://docs.docker.com/engine/install/) and Compose.
 
 ## Run it on your computer
 
@@ -20,65 +17,26 @@ Accounts sign in through Huawei's Africa and Middle East region. Accounts from o
 git clone https://github.com/bernoussama/wristbridge
 cd wristbridge
 ./install.sh
-./wristbridge setup
 ./wristbridge serve
 ```
 
-`install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder.
+`install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder. macOS has not been tried.
 
-`setup` opens a browser window on Huawei's own sign-in page, so your password goes only to Huawei. Then it prints the command that connects your agent. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
+On its first start, `serve` prints a setup link. Open it, then [set up in your browser](#set-up-in-your-browser). Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
-On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
+On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
 
-While `serve` runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off). The first data can take a few minutes.
+To update, run `git pull` and `./install.sh`, then restart `serve`.
 
-To update, run `git pull`, `./install.sh` and `./wristbridge migrate`, then restart `serve`.
+## Run it on a server
 
-## Test it
-
-After `setup`, with `serve` running:
-
-1. Wait for `synced from Huawei` in the `serve` output. `status=ok` is a full sync. With `partial` or `failed`, the `_warnings` fields say what went wrong.
-2. Connect your agent (below) and ask "How did I sleep last night?" and "What was my last workout?"
-3. Compare the answers with the Huawei Health app.
-
-If something is wrong, open an issue with your country, your watch, the command you ran and its output. Remove tokens (`hh_...`) and health values first. Never send `.env` or `storage/`.
-
-## Connect a client
-
-On your computer, `setup` creates a token. `./wristbridge mcp:token NAME` creates another, and adding `--sync` lets that token fetch new data on demand. Tokens last 90 days (`--days`). `./wristbridge mcp:revoke NAME` ends every token with that name; `setup` names its token `setup`.
-
-Claude Code:
-
-```sh
-claude mcp add --transport http wristbridge http://localhost:8000/mcp --header "Authorization: Bearer TOKEN"
-```
-
-Gemini CLI:
-
-```sh
-gemini mcp add --scope user --transport http --header "Authorization: Bearer TOKEN" wristbridge http://localhost:8000/mcp
-```
-
-Cursor, in `~/.cursor/mcp.json`:
-
-```json
-{ "mcpServers": { "wristbridge": { "url": "http://localhost:8000/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
-```
-
-Then ask something like "How did I sleep this week?"
-
-## On a server
-
-A server keeps syncing when your computer is off. It needs [Docker](https://docs.docker.com/engine/install/) with Compose. Pick how you reach it:
+A server keeps syncing when your computer is off. Pick how you reach it:
 
 | Way | Use it when | Encrypted |
 | --- | --- | --- |
 | [Tailscale](#through-tailscale) | Your devices are on your tailnet. Start here. | Yes |
 | [A port](#on-a-port) | You trust the network, such as your home network or a VPN. | No |
 | [A domain](#on-a-domain) | Web apps must reach it from the internet. | Yes |
-
-### Start it
 
 On the server:
 
@@ -90,11 +48,14 @@ echo "HUAWEI_TZ=Europe/Paris" >> .env   # your watch's time zone
 chmod 600 .env
 ```
 
-Then add the lines from one of the three sections below to `.env`. `APP_URL` must be the address your clients use: the server refuses requests for any other host name. Start the server:
+Then add the lines from one of the three sections below to `.env`. `APP_URL` must be the address you open in your browser: the server refuses requests for any other host name. Start it and get the setup link:
 
 ```sh
 docker compose up -d --build
+docker compose logs web | grep setup
 ```
+
+To update it: `git pull && docker compose up -d --build`.
 
 ### Through Tailscale
 
@@ -112,8 +73,6 @@ tailscale serve --bg 8000
 
 It prints the address, which should match `APP_URL`. `tailscale serve reset` stops sharing.
 
-You can do the same from your own computer without Docker: set `APP_URL` in `.env`, run `./wristbridge serve`, then `tailscale serve --bg 8000`.
-
 ### On a port
 
 In `.env`, with the server's address on your network:
@@ -123,7 +82,7 @@ APP_URL=http://192.168.1.10:8000
 LISTEN=0.0.0.0:8000
 ```
 
-Tokens and health data cross the network unencrypted, so don't open this port to the internet. Docker's published ports skip most firewall rules such as `ufw`. To listen on one network only, put its address in `LISTEN`, such as `192.168.1.10:8000`.
+Your password, tokens and health data cross the network unencrypted, so don't open this port to the internet. Docker's published ports skip most firewall rules such as `ufw`. To listen on one network only, put its address in `LISTEN`, such as `192.168.1.10:8000`.
 
 ### On a domain
 
@@ -137,24 +96,54 @@ COMPOSE_PROFILES=https
 
 Caddy gets the certificate.
 
-### Sign in
+## Set up in your browser
 
-The server has no browser, so sign in on your own computer and pipe the result across. This needs the build from [Run it on your computer](#run-it-on-your-computer), but not `setup`:
+The setup link leads you through three steps:
+
+1. **Connect Huawei.** Open Huawei's sign-in page from there, sign in, and copy the address of the page it ends on. Paste it back. If Huawei refuses your account, choose another region.
+2. **Create a password.** At least 12 characters.
+3. **Connect your agent.** Copy the MCP address, or create a token.
+
+The same pages show when data last synced, renew the Huawei sign-in, and revoke tokens or disconnect apps.
+
+If you forget the password, run `./wristbridge oauth:password`, or on a server `docker compose exec web /app/app oauth:password`.
+
+## Connect a client
+
+Your MCP address is your server's address followed by `/mcp`. On your own computer it is `http://localhost:8000/mcp`.
+
+**Apps that sign in themselves** need only that address. They open a page where you type your password. This needs `localhost` or HTTPS. In Claude Code:
 
 ```sh
-./wristbridge huawei:login --print | ssh you@server 'cd wristbridge && docker compose exec -T web /app/app huawei:import -'
+claude mcp add --transport http wristbridge ADDRESS
 ```
 
-The line that passes through this pipe gives access to your account. Don't save it or paste it anywhere.
+Then run `/mcp` in Claude Code to sign in.
 
-### Connect to it
+**Apps that take a token:** create one on your server's page. It works for 90 days.
 
-Use your `APP_URL` followed by `/mcp`, in one of two ways:
+```sh
+claude mcp add --transport http wristbridge ADDRESS --header "Authorization: Bearer TOKEN"
+gemini mcp add --scope user --transport http --header "Authorization: Bearer TOKEN" wristbridge ADDRESS
+```
 
-- **With a token:** run `docker compose exec web /app/app mcp:token laptop` on the server, then use the commands under [Connect a client](#connect-a-client) with your address.
-- **With only the address,** for apps that sign in themselves (needs HTTPS): run `docker compose exec web /app/app oauth:password`, add the address in the app, and type the password on the page it opens. `oauth:apps` lists and disconnects apps.
+Cursor, in `~/.cursor/mcp.json`:
 
-To update the server: `git pull && docker compose up -d --build`.
+```json
+{ "mcpServers": { "wristbridge": { "url": "ADDRESS", "headers": { "Authorization": "Bearer TOKEN" } } } }
+```
+
+Then ask something like "How did I sleep this week?"
+
+While the server runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off).
+
+## Test it
+
+1. After connecting Huawei, wait until the page says `Synced`. The first time can take a few minutes.
+2. Connect your agent and ask "How did I sleep last night?" and "What was my last workout?"
+3. Compare the answers with the Huawei Health app.
+
+If something is wrong, open an issue with your country, your watch, what you did and what the page or the server log said. Remove setup links, tokens (`hh_...`) and health values first. Never send `.env` or `storage/`.
 
 ## What the agent gets
 
@@ -168,20 +157,20 @@ Scripts can only read. Each runs in a separate process with no environment, for 
 
 ## Keep it safe
 
-- Anyone with a token or your password can read all your health data, including where you ran.
+- Anyone with the setup link before you set a password, a token, or your password can read all your health data, including where you ran.
 - The Huawei sign-in is stored encrypted with `APP_KEY`. The health data itself is not encrypted, so protect the machine.
 - What your agent reads is sent to the company that runs its model.
 
 ## When your sign-in expires
 
-Huawei ends a sign-in after about six months. Run `huawei:login` again.
+Huawei ends a sign-in after about six months. Sign in again on your server's page.
 
 ## Develop
 
 The tests use made-up data and no Huawei account.
 
 ```sh
-cp .env.example .env   # only in a fresh clone, before setup
+cp .env.example .env   # only in a fresh clone, before the first serve
 go test ./...          # .go/bin/go if install.sh downloaded Go
 ```
 

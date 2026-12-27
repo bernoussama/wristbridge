@@ -53,13 +53,5 @@ fi
 echo "Building ..."
 "$go" build -o wristbridge .
 
-browser=
-for name in google-chrome google-chrome-stable chromium chromium-browser; do
-	command -v "$name" >/dev/null && browser=$name
-done
-[ -d "/Applications/Google Chrome.app" ] || [ -d /Applications/Chromium.app ] && browser=app
-[ -n "$browser" ] || echo "No Chrome or Chromium found. Install one before you sign in."
-
-echo "Built. Next:
-  ./wristbridge setup
+echo "Built. Start it, then open the setup link it prints:
   ./wristbridge serve"

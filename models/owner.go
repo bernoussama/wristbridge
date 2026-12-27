@@ -2,6 +2,8 @@ package models
 
 import (
 	"context"
+	"fmt"
+	"unicode/utf8"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -34,6 +36,18 @@ func OwnerWithPassword(ctx context.Context) (*User, error) {
 	}
 
 	return &owners[0], nil
+}
+
+// MinPassword is the shortest password the owner may choose.
+const MinPassword = 12
+
+// PasswordProblem says why a password can't be used, or nothing if it can.
+func PasswordProblem(password string) string {
+	if utf8.RuneCountInString(password) < MinPassword || len(password) > hash.MaxBytes {
+		return fmt.Sprintf("Use at least %d characters, and at most %d.", MinPassword, hash.MaxBytes)
+	}
+
+	return ""
 }
 
 // SetOwnerPassword replaces the password that connects apps.

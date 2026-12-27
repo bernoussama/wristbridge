@@ -259,7 +259,7 @@ func TestOAuthStaysClosedWithoutAPassword(t *testing.T) {
 	}
 	id, _ := register(client, nil)
 
-	client.Get(question(id, nil)).AssertServiceUnavailable().AssertSee("oauth:password")
+	client.Get(question(id, nil)).AssertServiceUnavailable().AssertSee("set up yet")
 	for _, guess := range []string{"", "!"} {
 		client.Post(question(id, nil), url.Values{"decision": {"allow"}, "password": {guess}}).AssertServiceUnavailable()
 	}
@@ -484,7 +484,7 @@ func TestOAuthReadsClientMetadataDocuments(t *testing.T) {
 	}
 }
 
-func TestOAuthCommandsSetThePasswordAndDisconnectApps(t *testing.T) {
+func TestAForgottenPasswordIsResetAndAppsAreDisconnected(t *testing.T) {
 	client := tests.New(t)
 	client.Command("oauth:password", laraveltest.Answer("New password", "short")).AssertExitCode(1)
 	client.Command("oauth:password", laraveltest.Answer("New password", password), laraveltest.Answer("Repeat the password", "something else")).AssertExitCode(1)
@@ -501,9 +501,10 @@ func TestOAuthCommandsSetThePasswordAndDisconnectApps(t *testing.T) {
 	}
 	first, second := connect(), connect()
 	agent := withToken(t, client, "health:read")
-	listed := client.Command("oauth:apps").AssertSuccessful().AssertOutputContains("app.example")
-	id := regexp.MustCompile(`\d+`).FindString(listed.Stdout)
-	client.Command("oauth:apps --disconnect=" + id).AssertSuccessful()
+	client.Post("/login", url.Values{"password": {password}}).AssertRedirect("/")
+	page := client.Get("/").AssertSee("Connected apps").Body
+	listed := regexp.MustCompile(`action="/apps/disconnect">.*?name="id" value="(\d+)"`).FindStringSubmatch(page)
+	client.Post("/apps/disconnect", url.Values{"id": {listed[1]}}).AssertRedirect("/")
 	if works(client, first.AccessToken) || !works(client, second.AccessToken) {
 		t.Error("the wrong app was disconnected")
 	}

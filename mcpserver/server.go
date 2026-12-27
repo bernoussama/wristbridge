@@ -134,13 +134,13 @@ Plain JavaScript without types, imports, network, or console. Limits: 2 seconds,
 	return server
 }
 
-const notLinked = "No Huawei account is linked, so there is no data yet. The person who runs this server has to run its huawei:login command."
+const notLinked = "No Huawei account is linked, so there is no data yet. Connect one on the server's web page."
 
 // staleness warns when the newest data may be older than the user expects.
 func staleness(status health.Status, now time.Time, after time.Duration) string {
 	switch {
 	case status.Link == health.LinkExpired:
-		return "Note: the Huawei sign-in expired, so no new data arrives. The person who runs this server has to run its huawei:login command."
+		return "Note: the Huawei sign-in expired, so no new data arrives. Sign in to Huawei again on the server's web page."
 	case status.SyncedAt != nil && now.Sub(*status.SyncedAt) > 24*time.Hour:
 		return fmt.Sprintf("Note: the data was last synced %d days ago.", int(now.Sub(*status.SyncedAt).Hours()/24))
 	case status.SyncedAt != nil && after > 0 && now.Sub(*status.SyncedAt) > after:

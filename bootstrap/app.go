@@ -12,6 +12,7 @@ import (
 
 	"app/commands"
 	"app/database/migrations"
+	"app/handlers/pages"
 	"app/models"
 	"app/routes"
 	"app/services"
@@ -20,6 +21,7 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
+			Web:    routes.Web,
 			Bare:   routes.Bare,
 			Health: "/up",
 		},
@@ -28,9 +30,9 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{})
 			m.Tokens = true
 			m.TokenPrefix = "hh_"
-			// A reverse proxy or tunnel on this host or its containers says who the
-			// visitor is. A visitor from a public address can't claim another.
-			m.TrustedProxies = []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+			// A reverse proxy or tunnel on this host or its Docker containers says
+			// who the visitor is. Other addresses can't claim to be someone else.
+			m.TrustedProxies = []string{"127.0.0.0/8", "::1", "172.16.0.0/12"}
 			m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
 		},
 
@@ -43,6 +45,11 @@ func Options() laravel.Options {
 		// A server on its own keeps the data fresh. Where the scheduler runs
 		// too, it syncs first and this finds nothing due.
 		Ticks: []laravel.Tick{{
+			// Without a password the pages open only through this link.
+			Name: "setup-link", Every: 24 * time.Hour, Immediately: true,
+			When: func(host laravel.Host) bool { return host.IsServer() },
+			Run:  pages.AnnounceSetup,
+		}, {
 			Name: "huawei-sync", Every: 5 * time.Minute, Immediately: true,
 			When: func(host laravel.Host) bool { return host.IsServer() },
 			Run: func(ctx context.Context) error {
