@@ -1,0 +1,5 @@
+.env
+/wristbridge
+/storage/*.sqlite*
+*.log
+.DS_Store

@@ -1,0 +1,14 @@
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w' -o /app .
+
+FROM alpine:3
+RUN apk add --no-cache ca-certificates tzdata \
+    && adduser -D -u 10001 app \
+    && install -d -o app -g app -m 700 /app/storage
+COPY --from=build /app /app/app
+WORKDIR /app
+USER app

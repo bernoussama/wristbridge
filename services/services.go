@@ -1,0 +1,33 @@
+package services
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+
+	"app/health"
+	"app/oauth"
+)
+
+type Services struct {
+	Health health.Service
+	OAuth  oauth.Service
+}
+
+func New(env *config.Env, app *laravel.App) Services {
+	return Services{
+		Health: health.Service{
+			Zone:         env.Value("HUAWEI_TZ", time.UTC, time.LoadLocation),
+			Transport:    http.DefaultTransport,
+			RequestDelay: 150 * time.Millisecond,
+		},
+		OAuth: oauth.Service{Documents: oauth.PublicOnly()},
+	}
+}
+
+func From(ctx context.Context) *Services {
+	return laravel.ServicesOf[*Services](ctx)
+}
