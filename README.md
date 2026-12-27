@@ -4,12 +4,12 @@ Ask your own AI agent about your Huawei Health data: sleep, heart rate, HRV, str
 
 **Unofficial.** This project is not made or approved by Huawei. It talks to Huawei's cloud the way the Huawei Health app does, which Huawei does not document or promise to keep working. It could stop working at any time, and using it may be against Huawei's terms. Use it at your own risk, with your own account only.
 
-It is a reading of what your watch measured, not medical advice.
+It shows what your watch measured. It is not medical advice.
 
 ## You need
 
-- A HUAWEI ID whose Health app syncs to the cloud.
-- Linux or macOS. `install.sh` downloads [Go](https://go.dev/dl/) if you need it.
+- A HUAWEI ID, with cloud sync turned on in the Huawei Health app.
+- Linux or macOS. macOS has not been tried. `install.sh` downloads [Go](https://go.dev/dl/) if you need it.
 - Chrome or Chromium, to sign in.
 
 Accounts sign in through Huawei's Africa and Middle East region. Accounts from other regions have not been tested. If yours is refused, try another region: `./wristbridge huawei:login --region dre` (or `drru`, `cn`).
@@ -24,15 +24,15 @@ cd wristbridge
 ./wristbridge serve
 ```
 
-`setup` opens a browser window on Huawei's own sign-in page, so your password goes only to Huawei. Then it prints the command that connects your agent. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
-
 `install.sh` builds `./wristbridge`. If you don't have a recent Go, it downloads one into `.go/` in this folder.
+
+`setup` opens a browser window on Huawei's own sign-in page, so your password goes only to Huawei. Then it prints the command that connects your agent. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
 On Windows, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe`. Windows builds but has not been tried. `setup` writes `UTC` there, so set `HUAWEI_TZ` in `.env` to your time zone.
 
 While `serve` runs, it syncs about every half hour. When your agent asks a question and the last sync is more than 5 minutes old, it syncs first. Change that with `HUAWEI_SYNC_AFTER` in `.env` (`15m`, `1h`, or `0` to turn it off). The first data can take a few minutes.
 
-To update, run `git pull`, then `./install.sh`, run `./wristbridge migrate`, and restart `serve`.
+To update, run `git pull`, `./install.sh` and `./wristbridge migrate`, then restart `serve`.
 
 ## Test it
 
@@ -42,11 +42,11 @@ After `setup`, with `serve` running:
 2. Connect your agent (below) and ask "How did I sleep last night?" and "What was my last workout?"
 3. Compare the answers with the Huawei Health app.
 
-If something is wrong, report your country, your watch, the command you ran and its output. Remove tokens (`hh_...`) and health values first. Never send `.env` or `storage/`.
+If something is wrong, open an issue with your country, your watch, the command you ran and its output. Remove tokens (`hh_...`) and health values first. Never send `.env` or `storage/`.
 
 ## Connect a client
 
-On your computer, `setup` creates a token. `./wristbridge mcp:token NAME` creates another, and `--sync` lets it fetch new data. Tokens last 90 days (`--days`). `./wristbridge mcp:revoke NAME` ends every token with that name; `setup` names its token `setup`.
+On your computer, `setup` creates a token. `./wristbridge mcp:token NAME` creates another, and adding `--sync` lets that token fetch new data on demand. Tokens last 90 days (`--days`). `./wristbridge mcp:revoke NAME` ends every token with that name; `setup` names its token `setup`.
 
 Claude Code:
 
@@ -90,7 +90,7 @@ echo "HUAWEI_TZ=Europe/Paris" >> .env   # your watch's time zone
 chmod 600 .env
 ```
 
-Add the lines for your way, below, to `.env`. `APP_URL` must be the address your clients use: the server refuses requests for any other host name. Then:
+Then add the lines from one of the three sections below to `.env`. `APP_URL` must be the address your clients use: the server refuses requests for any other host name. Start the server:
 
 ```sh
 docker compose up -d --build
@@ -104,7 +104,7 @@ The server needs [Tailscale](https://tailscale.com/download), with [HTTPS certif
 APP_URL=https://your-server.your-tailnet.ts.net
 ```
 
-After `docker compose up`, share the port with your tailnet:
+After `docker compose up`, share the port with your tailnet. On Linux this may need `sudo`:
 
 ```sh
 tailscale serve --bg 8000
@@ -172,7 +172,7 @@ Scripts can only read. Each runs in a separate process with no environment, for 
 - The Huawei sign-in is stored encrypted with `APP_KEY`. The health data itself is not encrypted, so protect the machine.
 - What your agent reads is sent to the company that runs its model.
 
-## Sign-in expired
+## When your sign-in expires
 
 Huawei ends a sign-in after about six months. Run `huawei:login` again.
 
@@ -182,7 +182,7 @@ The tests use made-up data and no Huawei account.
 
 ```sh
 cp .env.example .env   # only in a fresh clone, before setup
-go test ./...
+go test ./...          # .go/bin/go if install.sh downloaded Go
 ```
 
 [MIT licence](LICENSE).
