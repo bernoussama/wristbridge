@@ -1,4 +1,4 @@
-.git
+# .git is copied too: the build reads it to name itself.
 .env
 .go
 storage/*.sqlite*

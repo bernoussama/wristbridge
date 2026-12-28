@@ -34,6 +34,7 @@ import (
 	"app/oauth"
 	"app/services"
 	"app/ui"
+	"app/update"
 )
 
 const tokenDays = 90
@@ -87,6 +88,10 @@ type view struct {
 	Token   string
 	Tokens  []row
 	Apps    []row
+
+	Version string // What to call this build, such as v0.2.0 or dev.
+	Update  string // The newest release, while it is newer than this build.
+	Notes   string // Where that release is described.
 }
 
 // row is one token or connected app.
@@ -371,7 +376,10 @@ func Home(r *web.Request) *web.Response {
 	if !auth.Check(r) {
 		return web.Redirect("/huawei")
 	}
-	v := view{Title: "Wristbridge"}
+	v := view{Title: "Wristbridge", Version: update.Name()}
+	if release, ok := services.From(r).Update.Available(); ok {
+		v.Update, v.Notes = release.Number.String(), release.URL
+	}
 	if err := fillHuawei(r, &v); err != nil {
 		return web.Fail(err)
 	}

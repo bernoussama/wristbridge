@@ -66,6 +66,8 @@ docker compose logs web | grep setup
 
 To update: `git pull && docker compose up -d --build`.
 
+Releases are listed at [github.com/bernoussama/wristbridge/releases](https://github.com/bernoussama/wristbridge/releases). Choose **Watch** and then **Releases** there to get one email per release, security fixes included. The home page of your server also says when a newer release exists. Once a day it asks GitHub which release is newest; it sends nothing but that request. Set `UPDATE_CHECK=off` in `.env` to stop that. A build made by hand with `go build` has no name, so it shows `dev` and hears nothing.
+
 ### Without Docker
 
 ```sh
