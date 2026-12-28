@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A new advisory needs no push to matter, so main is scanned every night too.
+  schedule:
+    - cron: "17 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: Wristbridge
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8000
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      LOG_CHANNEL: stderr
+      DATABASE_URL: sqlite:/tmp/wristbridge-test.sqlite
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      HUAWEI_TZ: UTC
+      HUAWEI_SYNC_AFTER: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      # Runs with the Go installed above, the version go.mod asks for.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

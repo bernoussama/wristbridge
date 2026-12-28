@@ -1,0 +1,17 @@
+name: doc-freshness
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check invariant docs
+        run: python3 scripts/check_docs.py --repo . --docs README.md

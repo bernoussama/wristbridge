@@ -79,7 +79,7 @@ Releases are listed at [github.com/bernoussama/wristbridge/releases](https://git
 
 On its first start, `serve` opens the setup in your browser and also prints its link. Set `BROWSER=none` to only print it. Run `./wristbridge` from this folder: it keeps its settings in `.env` and its data in `storage/`.
 
-On Windows without Docker, install Go 1.27 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
+On Windows without Docker, install Go 1.27.5 or later, build with `go build -o wristbridge.exe .` and run `.\wristbridge.exe serve`. Windows builds but has not been tried. It writes `UTC` as the time zone, so set `HUAWEI_TZ` in `.env` to yours and restart.
 
 To update, run `git pull` and `./install.sh`, then restart `serve`.
 

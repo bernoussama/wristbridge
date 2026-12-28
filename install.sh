@@ -5,12 +5,21 @@ set -eu
 cd "$(dirname "$0")"
 
 need=$(sed -n 's/^go 1\.\([0-9]*\).*/\1/p' go.mod)
+need_patch=$(sed -n 's/^go 1\.[0-9]*\.\([0-9]*\).*/\1/p' go.mod)
 
-# recent reports whether a go command is new enough. Go 1.21 and later may
-# fetch the version go.mod asks for by itself.
+# recent reports whether a go command is new enough, minor and patch. A go
+# command may fetch the version go.mod asks for by itself, but a
+# distribution's Go often may not.
 recent() {
-	minor=$("$1" env GOVERSION 2>/dev/null | sed -n 's/^go1\.\([0-9]*\).*/\1/p')
-	[ -n "$minor" ] && [ "$minor" -ge "$need" ]
+	version=$("$1" env GOVERSION 2>/dev/null)
+	minor=$(printf '%s\n' "$version" | sed -n 's/^go1\.\([0-9]*\).*/\1/p')
+	patch=$(printf '%s\n' "$version" | sed -n 's/^go1\.[0-9]*\.\([0-9]*\).*/\1/p')
+	[ -n "$minor" ] || return 1
+	if [ "$minor" -eq "$need" ]; then
+		[ "${patch:-0}" -ge "${need_patch:-0}" ]
+	else
+		[ "$minor" -gt "$need" ]
+	fi
 }
 
 if command -v go >/dev/null && recent go; then

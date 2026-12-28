@@ -1,4 +1,6 @@
 FROM golang:1.27-alpine AS build
+# go.mod can ask for a newer Go than a cached base image holds, so let Go fetch it.
+ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
