@@ -88,7 +88,7 @@ func newServer(r *http.Request) *mcp.Server {
 		Description: `Run a read-only JavaScript async arrow function over the user's health data and get back what it returns.
 Example: async () => (await huawei.healthStat({ days: 14 })).map(d => ({ date: d.date, deep: d.sleep.deepMin, hrv: d.sleep.hrvMs }))
 Functions: healthStat (daily sleep, heart rate, HRV, stress, SpO2), sportsStat (daily steps and activity), motionPath (recorded workouts), sportsDetail (detected workouts), healthData (weight), healthDataByVersion (raw samples), sampleSequenceByVersion, sportsDataByVersion, syncVersions, bindDevices. See search_docs for their options and fields.
-Plain JavaScript without types, imports, network, or console. Limits: 2 seconds, 64 MB, 40,000 characters of output. Aggregate in the script instead of returning raw samples.`,
+Plain JavaScript without types, imports, network, or console. Limits: 2 seconds, 64 MB, 1,000 huawei calls, 40,000 characters of output. Aggregate in the script instead of returning raw samples.`,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closed},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in scriptInput) (*mcp.CallToolResult, any, error) {
 		data.Freshen(ctx, syncWait)
